@@ -10,6 +10,7 @@ Python 課程資料（統計題與題目內容題），以及每則回覆都必�
 
 import argparse
 import json
+import os
 import sys
 import time
 import urllib.request
@@ -60,6 +61,9 @@ def common(resp: dict) -> list[str]:
 
 
 # (說明, 對話（同一 session 依序送出，只檢查最後一則）, 檢查函式 → 錯誤清單)
+CHAT_MODEL = os.environ.get("CHAT_MODEL", "gemma3:1b")  # 閒聊應使用的小模型（與 docker-compose.yml 相同）
+
+
 def checks():
     def has(resp, *words):
         return [] if any(w in resp["answer"] for w in words) else [f"answer 應提到其中之一：{words}"]
@@ -84,7 +88,7 @@ def checks():
     return [
         ("閒聊：改用小模型、不查資料", ["你好，你可以幫我做什麼？"],
          lambda r: label(r, "chitchat") + passed(r) + ([] if not r["sources"] else ["閒聊不應引用 sources"])
-         + ([] if "0.5b" in step(r, "generate") else [f"閒聊應使用 0.5b，實際「{step(r, 'generate')}」"])),
+         + ([] if CHAT_MODEL in step(r, "generate") else [f"閒聊應使用 {CHAT_MODEL}，實際「{step(r, 'generate')}」"])),
         ("多輪記憶", ["我叫小明", "我剛剛說我叫什麼？"], lambda r: has(r, "小明")),
         ("成績分析（pattern）", ["最近一學期（1142）哪個年級的數學平均表現下滑最多？"],
          lambda r: label(r, "scores") + passed(r) + has(r, "八年級", "8 年級", "8年級") + recs(r)

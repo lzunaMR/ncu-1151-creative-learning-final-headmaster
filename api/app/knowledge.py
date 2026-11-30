@@ -52,7 +52,7 @@ SCHOOL_CONTEXT_RE = re.compile(
 # ---------------------------------------------------------------- llm
 
 OLLAMA_URL = os.environ.get("OLLAMA_URL", "http://127.0.0.1:11434").strip().rstrip("/")
-KNOWLEDGE_MODEL = os.environ.get("KNOWLEDGE_MODEL", "qwen2.5:3b").strip()
+KNOWLEDGE_MODEL = (os.environ.get("KNOWLEDGE_MODEL") or os.environ.get("LOCAL_MODEL") or "gemma2:2b").strip()
 LLM_PROMPT = """下面是校長問 AI 助手的一個問題。判斷它在問哪一種事，只輸出 A 或 B，不要解釋。
 A：這所學校的情況，例如學生成績、班級、會議紀錄、教學進度、計畫、活動、人事、日期
 B：一般的學科知識或學習方法，例如文法、公式、定理、原理、解題步驟、讀書或寫作技巧

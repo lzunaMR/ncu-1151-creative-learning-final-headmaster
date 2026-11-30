@@ -14,17 +14,21 @@ services:
     command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
     environment:
       OLLAMA_URL: ${OLLAMA_URL:-http://host.docker.internal:11434}
-      LOCAL_MODEL: ${LOCAL_MODEL:-qwen2.5:3b}
+      LOCAL_MODEL: ${LOCAL_MODEL:-gemma2:2b}
       RETRIEVER_VERSION: ${RETRIEVER_VERSION:-A}
       RETRIEVER_K: ${RETRIEVER_K:-3}
       EMBED_BACKEND: ${EMBED_BACKEND:-ollama}
+      EMBED_MODEL: ${EMBED_MODEL:-embeddinggemma}
+      EMBED_PROMPTS: ${EMBED_PROMPTS:-1}
+      KNOWLEDGE_MODEL: ${KNOWLEDGE_MODEL:-}
+      JUDGE_MODEL: ${JUDGE_MODEL:-}
       HISTORY_TURNS: ${HISTORY_TURNS:-6}
       # 問題分流：rule（預設）／llm／fields／off；閒聊用 CHAT_MODEL，llm／fields 用 ROUTER_MODEL 分類
       ROUTER_MODE: ${ROUTER_MODE:-rule}
-      ROUTER_MODEL: ${ROUTER_MODEL:-qwen2.5:3b}
-      CHAT_MODEL: ${CHAT_MODEL:-qwen2.5:0.5b}
+      ROUTER_MODEL: ${ROUTER_MODEL:-gemma2:2b}
+      CHAT_MODEL: ${CHAT_MODEL:-gemma3:1b}
       # 誠實回答：與校務文件的最高相似度低於此值、且沒有查到成績時，直接回答不知道
-      NO_ANSWER_SIM: ${NO_ANSWER_SIM:-0.40}
+      NO_ANSWER_SIM: ${NO_ANSWER_SIM:-0.35}
       # Python 課程彙總資料（data/course/python/）不是助教提供的資料，預設關閉；設 1 開啟
       ENABLE_COURSE: ${ENABLE_COURSE:-0}
       # 測試用：改讀另一份成績資料（scripts/check_alt_data.py）
