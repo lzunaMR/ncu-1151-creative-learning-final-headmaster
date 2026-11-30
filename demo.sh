@@ -27,9 +27,10 @@ step "檢查 Ollama"
 command -v ollama >/dev/null || fail "找不到 Ollama，請先安裝：https://ollama.com/download"
 curl -sf -m 3 http://127.0.0.1:11434/api/version >/dev/null || fail "Ollama 沒有在執行，請先啟動 Ollama（ollama serve）"
 if [ "$(uname)" = "Linux" ] && ss -ltn 2>/dev/null | grep -q '127.0.0.1:11434'; then
-  fail "Ollama 只接受本機連線，容器連不到。請執行：sudo systemctl edit ollama，加入
+  fail "Ollama 只接受本機連線，Linux 的容器連不到。請執行：sudo systemctl edit ollama，加入
   [Service]
-  Environment=\"OLLAMA_HOST=0.0.0.0\"
+  Environment=\"OLLAMA_HOST=172.17.0.1\"
+（Docker 橋接網路的位址，只有本機的容器連得到）。不要設 0.0.0.0：有公開 IP 時任何人都能使用、下載模型。
 然後 sudo systemctl restart ollama，再執行一次本腳本"
 fi
 echo "    Ollama 正常"

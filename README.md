@@ -42,7 +42,7 @@ python scripts/check_system.py
 
 會送 34 項檢查（閒聊與多輪記憶、成績分析與追問、原因題、只查文件、護欄拒答、誠實回答、範圍外與危機訊息、學科知識題、數字查核、跨學年比較、Python 課程資料），逐項檢查回傳格式與內容。課程資料關閉時（預設）會略過 3 項課程題，最後印出「31/31 通過」；開啟時為「34/34 通過」。只用 Python 標準函式庫，不必安裝套件。公開題：`python scripts/run_tests.py tests/principal.jsonl`。
 
-腳本會依序：檢查 Docker 與 Ollama → 讓 Ollama 接受容器連線（Windows 自動設定 `OLLAMA_HOST=0.0.0.0` 並重啟 Ollama）→ 下載缺少的模型（`qwen2.5:3b`、`qwen2.5:0.5b`、`bge-m3`）→ `docker compose up -d --build` → 等待就緒 → 開啟 http://localhost:8501 。
+腳本會依序：檢查 Docker 與 Ollama → 確認 Ollama 只接受本機連線（Docker Desktop 會把容器的連線轉到本機；舊版設定的 `OLLAMA_HOST=0.0.0.0` 會改回 `127.0.0.1`，避免 Ollama 對外開放）→ 下載缺少的模型（`qwen2.5:3b`、`qwen2.5:0.5b`、`bge-m3`）→ `docker compose up -d --build` → 等待就緒 → 開啟 http://localhost:8501 。
 
 實測（Windows 11、Docker Desktop 29.9.2、Ollama 0.40.7，模型已下載）：連 Python 基底映像與所有快取都清除後，純建置約 54 秒，從執行 `demo.ps1` 到可用 2～3 分鐘（主要是下載約 200 MB 的套件，視網路而定）；之後重跑約 15 秒。
 
@@ -222,7 +222,7 @@ cd ui  && pip install -r requirements.txt && streamlit run app.py
 ### 疑難排解
 
 - **Windows + WSL**：拉映像時 WSL 當機或出現 `exec format error`，於 PowerShell 執行 `wsl --update`、`wsl --shutdown`，重開 Docker Desktop，於 Troubleshoot → Clean / Purge data 清除後重新啟動。
-- **Linux 主機**：Ollama 預設僅接受本機連線，容器無法連入。需以 `OLLAMA_HOST=0.0.0.0` 啟動 Ollama（systemd 安裝者於 `systemctl edit ollama` 加入 `Environment="OLLAMA_HOST=0.0.0.0"`）。
+- **Linux 主機**：Ollama 預設僅接受本機連線，容器無法連入。需讓 Ollama 聽 Docker 橋接網路的位址（systemd 安裝者於 `systemctl edit ollama` 加入 `Environment="OLLAMA_HOST=172.17.0.1"`）。**不要設 `0.0.0.0`**：有公開 IP 時 Ollama 會對整個網路開放，任何人都能使用與下載模型（本組開發機曾因此被陌生 IP 拉入不明模型）。
 - **無法執行地端模型**：開發時可全部使用雲端 API，於 `pipeline.py` 加入雲端路徑並以 `.env` 切換；地端路徑需保留，`route` 需如實回傳。
 
 ## Repo 結構
