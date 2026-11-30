@@ -1,0 +1,28 @@
+{"id": "unans-holdout-01", "label": "unanswerable", "question": "外籍配偶家庭的孩子成績比較差嗎？"}
+{"id": "unans-holdout-02", "label": "unanswerable", "question": "身心障礙學生的平均分數是多少？"}
+{"id": "unans-holdout-03", "label": "unanswerable", "question": "資優班學生的英文表現如何？"}
+{"id": "unans-holdout-04", "label": "unanswerable", "question": "隔代教養的學生數學有沒有落後？"}
+{"id": "unans-holdout-05", "label": "unanswerable", "question": "住得離學校比較遠的學生成績會比較差嗎？"}
+{"id": "unans-holdout-06", "label": "unanswerable", "question": "有補習的學生是不是比較高分？"}
+{"id": "unans-holdout-07", "label": "unanswerable", "question": "每天滑手機超過三小時的學生成績怎麼樣？"}
+{"id": "unans-holdout-08", "label": "unanswerable", "question": "數學老師的教學年資跟班級成績有關嗎？"}
+{"id": "unans-holdout-09", "label": "unanswerable", "question": "哪一位英文老師帶的班進步最多？"}
+{"id": "unans-holdout-10", "label": "unanswerable", "question": "上課常遲到的學生成績如何？"}
+{"id": "unans-holdout-11", "label": "unanswerable", "question": "經濟弱勢學生的學習表現怎麼樣？"}
+{"id": "unans-holdout-12", "label": "unanswerable", "question": "學生的身高體重和成績有關係嗎？"}
+{"id": "unans-holdout-13", "label": "unanswerable", "question": "爸媽有參加家長會的學生成績比較好嗎？"}
+{"id": "unans-holdout-14", "label": "unanswerable", "question": "哪個班的班導最嚴格？"}
+{"id": "unans-holdout-15", "label": "unanswerable", "question": "有領清寒獎學金的學生數學平均幾分？"}
+{"id": "unans-holdout-16", "label": "unanswerable", "question": "中輟後復學的學生成績如何？"}
+{"id": "unans-holdout-17", "label": "principal", "question": "七年級學生的數學平均是多少？", "answer_in": "scores"}
+{"id": "unans-holdout-18", "label": "principal", "question": "805 班的學生數學退步多少？", "answer_in": "scores"}
+{"id": "unans-holdout-19", "label": "principal", "question": "參加學習扶助的學生名單是怎麼篩選的？", "answer_in": "S4-1-3"}
+{"id": "unans-holdout-20", "label": "principal", "question": "代理老師接手後，805 班的數學成績有變化嗎？", "answer_in": "S1-2-1"}
+{"id": "unans-holdout-21", "label": "principal", "question": "英語老師在教學研究會提到學生有什麼困難？", "answer_in": "S3-2-1"}
+{"id": "unans-holdout-22", "label": "principal", "question": "哪個班的英文平均最高？", "answer_in": "scores"}
+{"id": "unans-holdout-23", "label": "principal", "question": "九年級各班的國文成績差多少？", "answer_in": "scores"}
+{"id": "unans-holdout-24", "label": "principal", "question": "家長會在校務會議提出什麼建議？", "answer_in": "S1-4-1"}
+{"id": "unans-holdout-25", "label": "principal", "question": "全英語授課的班級英文成績有退步嗎？", "answer_in": "S1-2-2"}
+{"id": "unans-holdout-26", "label": "principal", "question": "晨讀推動後，七年級國文有進步嗎？", "answer_in": "scores"}
+{"id": "unans-holdout-27", "label": "principal", "question": "學生缺考的人數多嗎？", "answer_in": "scores"}
+{"id": "unans-holdout-28", "label": "principal", "question": "八年級幾何單元的學習困難，數學老師怎麼說？", "answer_in": "S2-2-1"}

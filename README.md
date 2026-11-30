@@ -86,6 +86,7 @@ api 與 ui 共用根目錄 `Dockerfile` 建出的同一個映像（`headmaster-a
 | `CHAT_MODEL` | `qwen2.5:0.5b` | 閒聊回覆用的模型 |
 | `ENABLE_COURSE` | `0` | Python 課程彙總資料：`1` 開啟（不是助教提供的資料，預設關閉） |
 | `KNOWLEDGE_GUARD` | `intent,rule,prompt` | 學科知識題（文法、公式、解題方法）的把關方法，`off` 全關；比較見 `docs/knowledge-guard.md` |
+| `UNANSWERABLE_RULES` | `category,structure` | 「資料沒有的欄位」的判斷：`base`／`category`／`structure` 可組合；比較見 `docs/router-experiments.md` 第四版 |
 | `ENABLE_REGULATIONS` | `1` | 法規資料：`0` 關閉 |
 | `REGULATION_TRIGGER` | `keyword` | 什麼時候查法規：`keyword`／`similarity`／`either` |
 | `REGULATION_METHOD` | `hybrid` | 法規檢索方法：`hybrid`（向量＋BM25）／`dense`／`hybrid+title`／`dense+title` |
@@ -127,7 +128,7 @@ api 與 ui 共用根目錄 `Dockerfile` 建出的同一個映像（`headmaster-a
 
 ### 已知限制
 
-- 護欄由問題分流（`api/app/router.py`）判定：問到資料沒有的欄位（教師、出缺席、家庭背景等）時回 `refuse`。第二版關鍵字規則在修改前就寫好的保留集上 19/21、沒有誤拒；仍擋不住沒想到的說法（例如「新住民子女」「有特殊需求的學生」），見 `docs/router-experiments.md`。
+- 護欄由問題分流（`api/app/router.py`）判定：問到資料沒有的欄位（教師、出缺席、家庭背景等）時回 `refuse`。除了關鍵字，另外用結構判斷（問「X 的學生」的成績、X 卻不是資料能分的組別就拒答）：最新保留集攔下 12/16、誤拒 0/12；仍擋不住沒有這種句型的說法（例如「資優生」「班導最嚴格」），見 `docs/router-experiments.md` 第四版。
 - 校長組只回答校務：解題、出題、教材摘要（家教組、助教組的範圍）與家長問自己的孩子都會拒答；自傷、霸凌、暴力等危機訊息拒答並附上求助專線。寫規則前先寫好的保留集上，校長題 0 誤拒、非校務 5/6 攔下，但危機訊息只有 2/4 判斷正確（「想消失」「跟蹤」沒認出來）；家長談自己的孩子時，範圍外的回覆一律附上專線作為保護。學科知識題（文法、公式、解題方法）另外有把關（`docs/knowledge-guard.md`），開發集 0/16 次用自己的知識回答，保留集 10/12 題擋下；沒擋下的說法（例如「直角坐標的象限怎麼分？」）仍可能被模型用自己的知識回答，而且可能答錯。詳見 `docs/router-experiments.md` 第三版。
 - 對話歷史存在記憶體，API 重啟後就會清空。
 - Ollama 連不到時，回覆只列資料事實，並在 answer 與 trace 註明生成失敗。
