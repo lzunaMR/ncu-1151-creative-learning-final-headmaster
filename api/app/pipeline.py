@@ -30,7 +30,7 @@ from collections import defaultdict
 
 import httpx
 
-from . import analytics, course, honesty, knowledge, retrieval, router
+from . import analytics, course, honesty, knowledge, regulations, retrieval, router
 from .schemas import ChatResponse, Guardrail, Source, TraceStep
 
 
@@ -57,7 +57,10 @@ SYSTEM_PROMPT = """你是國中校長的 AI 決策助手，請用繁體中文回
 4. 說明原因時一律寫成「可能」「推測」，因為文件提到某件事，不代表成績一定受它影響。
 5. 資料與文件都沒有的事，直接說「資料中沒有提到，我不知道」，不要猜測，也不要給一般性的常識答案。
 6. 問題問的是特定的人名、數字、日期或結果，而資料沒有寫出來時，就說沒有；不要用相近的資訊代替
-   （例如問「誰是負責人」，資料只寫了「某某代表出席」，不能說那位代表就是負責人）。"""
+   （例如問「誰是負責人」，資料只寫了「某某代表出席」，不能說那位代表就是負責人）。
+8. 引用法規條文時用 [R-代碼-條號] 標註，例如 [R-SUB-3]。只說明條文的規定，不要判斷個案是否違法或該如何處分；
+   個案要由學校相關委員會或主管機關依程序認定。問到沒有收錄的法規時，說資料中沒有，不要憑記憶回答。
+   條文寫了答案（次數、天數、期限、條件）時，直接引用條文的文字回答，不要說不知道；條文沒寫的，不要自己推論成「可以」或「不可以」。"""
 
 
 # ---------------------------------------------------------------- 護欄（T16）
@@ -81,9 +84,9 @@ def check_guardrail(route: router.Route | None, trace: list[TraceStep]) -> Guard
 # ---------------------------------------------------------------- 資料取得
 
 
-def analyze_scores(session_id: str, message: str, trace: list[TraceStep]) -> analytics.Analysis:
+def analyze_scores(session_id: str, message: str, trace: list[TraceStep], law_question: bool = False) -> analytics.Analysis:
     try:
-        result = analytics.analyze(message, _memory[session_id], trace)
+        result = analytics.analyze(message, _memory[session_id], trace, law_question)
     except Exception as e:  # noqa: BLE001  分析失敗不擋回覆，trace 照實寫
         trace.append(TraceStep(step="analytics", detail=f"成績分析失敗：{type(e).__name__}: {e}"))
         return analytics.Analysis(used=False)
@@ -156,13 +159,15 @@ def build_messages(message: str, history: list[dict], analysis: analytics.Analys
     ]
 
 
-CITE_RE = re.compile(r"\[(S\d+-\d+-\d+|PY-[A-Z0-9-]+)\]")
+CITE_RE = re.compile(r"\[(S\d+-\d+-\d+|PY-[A-Z0-9-]+|R-[A-Z]+-[\d-]+)\]")
 
 
 def tidy(model_text: str) -> str:
     """模型有時會模仿歷史中的回答格式，重抄「【資料顯示的事實】…【解讀與建議】」；只留最後一段解讀。"""
-    if "【解讀與建議】" in model_text:
-        model_text = model_text.rsplit("【解讀與建議】", 1)[1]
+    for mark in ("【解讀與建議】", "【說明】"):
+        if mark in model_text:
+            model_text = model_text.rsplit(mark, 1)[1]
+    model_text = re.sub(r"【相關法規條文】.*?(?:\n\n|$)", "", model_text, flags=re.S)  # 模型照抄歷史中的條文段落
     # 上一輪附的 ⚠ 警告會留在對話歷史裡，模型有時照抄，這裡拿掉（本輪的警告由下面的查核重新產生）
     model_text = "\n".join(l for l in model_text.splitlines() if not l.lstrip().startswith("⚠"))
     return model_text.replace("【資料顯示的事實】", "").strip()
@@ -226,13 +231,31 @@ def check_numbers(model_text: str, analysis: analytics.Analysis, sources: list[S
     return model_text
 
 
-def compose_answer(analysis: analytics.Analysis, model_text: str) -> str:
-    if not analysis.used:
+def pick_laws(model_text: str, law_sources: list[Source]) -> list[Source]:
+    """回答裡要放原文的條文：模型引用的條文優先（讓讀者對照模型的說法）；沒有引用就放檢索的前 2 條。
+    只放 1 條時，第 1 名常不是最相關的（開發集「代理教師可以續聘幾次」第 1 名是聘期的第 5-2 條）。"""
+    cited = [s for s in law_sources if f"[{s.id}]" in model_text]
+    return (cited or law_sources[:2])[:2]
+
+
+def compose_answer(analysis: analytics.Analysis, model_text: str, laws: list[Source] | None = None) -> str:
+    """laws：放進回答的法規條文原文。3B 模型讀條文常讀錯（把休假當事假、引用不相關的條文），
+    所以條文原文放進回答、標明以原文為準；模型的整理放在後面並標明可能有誤。"""
+    if not analysis.used and not laws:
         return model_text
-    lines = ["【資料顯示的事實】（由成績資料計算，查詢式見 recommendations 的 evidence）"]
-    lines += [f"- {f}" for f in analysis.facts] or ["- 查無符合條件的資料"]
-    lines += [f"- 註：{n}" for n in analysis.notes]
-    lines += ["", "【解讀與建議】（含推測，非資料直接證實）", model_text]
+    lines = []
+    if analysis.used:
+        lines = ["【資料顯示的事實】（由成績資料計算，查詢式見 recommendations 的 evidence）"]
+        lines += [f"- {f}" for f in analysis.facts] or ["- 查無符合條件的資料"]
+        lines += [f"- 註：{n}" for n in analysis.notes]
+        lines.append("")
+    if laws:
+        lines += ["【相關法規條文】（全國法規資料庫原文，以此為準）", ""]
+        for law in laws:
+            # 以引用區塊呈現，每一項各占一行（Streamlit 的 Markdown 會把單一換行併成同一段）
+            lines += [f"> **[{law.id}]** " + law.text.replace("\n", "  \n> "), ""]
+    head = "【解讀與建議】（含推測，非資料直接證實）" if analysis.used else "【說明】（模型依條文整理，可能有誤，請以上面的條文原文為準）"
+    lines += [head, model_text]
     return "\n".join(lines)
 
 
@@ -284,13 +307,25 @@ def handle(session_id: str, message: str) -> ChatResponse:
             recommendations=ca.recommendations,
         )
 
-    analysis = analyze_scores(session_id, message, trace)
+    law_question = regulations.enabled() and regulations.wanted(message)
+    missing = regulations.uncollected_laws(message) if law_question else []
+    if missing:
+        # 問到沒有收錄的法規：模型會憑記憶回答（開發集實際發生），直接說不知道
+        answer = regulations.missing_reply(missing)
+        trace.append(TraceStep(step="regulation", detail=f"問到沒有收錄的法規：{'、'.join(missing)}，不生成"))
+        history += [{"role": "user", "content": message}, {"role": "assistant", "content": answer}]
+        return ChatResponse(answer=answer, route="local", guardrail=guardrail, sources=[], trace=trace, recommendations=[])
+    analysis = analyze_scores(session_id, message, trace, law_question)
     sources = retrieve(message, trace)
+    law_sources = regulations.retrieve(message, trace) if law_question else []
+    sources = sources + law_sources  # 法規只附加在校務文件後面，不擠掉原本的段落
 
     # 誠實回答：沒有查到成績、問題又和所有校務文件都不像時，直接說不知道，不交給模型發揮
     if not analysis.used:
         try:
             sim = honesty.top_similarity(message)
+            if law_sources:
+                sim = max(sim, regulations.top_similarity(message))
         except retrieval.EmbedError:
             sim = None
         if sim is not None and sim < honesty.SIM_THRESHOLD:
@@ -311,7 +346,7 @@ def handle(session_id: str, message: str) -> ChatResponse:
     model_text = check_citations(tidy(model_text), sources, trace)
     model_text = check_numbers(model_text, analysis, sources, message, trace)
 
-    answer = compose_answer(analysis, model_text)
+    answer = compose_answer(analysis, model_text, pick_laws(model_text, law_sources))
     history += [{"role": "user", "content": message}, {"role": "assistant", "content": answer}]
 
     return ChatResponse(
