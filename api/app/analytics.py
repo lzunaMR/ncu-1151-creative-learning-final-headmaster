@@ -47,6 +47,19 @@ def _load(path: str, mtime: float) -> pd.DataFrame:
     return pd.read_csv(path)
 
 
+def semesters() -> list[int]:
+    """資料中的學期（由小到大）。介面說明與「不知道」的回覆用，不寫死；期末驗收會換一份成績資料。"""
+    return sorted(int(s) for s in load_scores().semester.unique())
+
+
+def missing_semesters(message: str) -> list[int]:
+    """問題提到、但資料中沒有的學期（學年三碼＋學期 1／2，例如 1142）。
+    原本會默默略過、改用最近一學期，等於拿別的學期的數字回答（換一份成績資料測試時發現）。"""
+    have = set(semesters())
+    asked = {int(m) for m in SEM_RE.findall(message) if 90 <= int(m) // 10 <= 150 and int(m) % 10 in (1, 2)}
+    return sorted(asked - have)
+
+
 def load_scores() -> pd.DataFrame:
     """讀 scores.csv（檔案更新時自動重讀）。不做任何前處理，助教重跑 query 時才會得到相同結果。"""
     p = str(SCORES_CSV)
@@ -308,6 +321,7 @@ class Ctx:
     cur: int
     trace: list[TraceStep] | None
     notes: list[str]
+    focus: dict = field(default_factory=dict)  # 這一題實際鑽到的年級、科目（給追問沿用）
 
 
 def _fmt(x: Any) -> str:
@@ -565,16 +579,19 @@ def _plan(intent: Intent, ctx: Ctx) -> list[Finding]:
         r = _trend_finding(ctx, ["grade"], {"subject": s})
         if not r:
             return []
+        ctx.focus = {"grade": r[1]}
         return [r[0]] + _drill_class(ctx, r[1], s)
     if g is not None:  # 某年級各科 → 下滑最多的科目內各班
         r = _trend_finding(ctx, ["subject"], {"grade": g})
         if not r:
             return []
+        ctx.focus = {"subject": r[1]}
         return [r[0]] + _drill_class(ctx, g, r[1])
     r = _trend_finding(ctx, ["grade", "subject"], {})
     if not r:
         return []
     gg, ss = r[1]
+    ctx.focus = {"grade": gg, "subject": ss}
     return [r[0]] + _drill_class(ctx, gg, ss)
 
 
@@ -610,9 +627,16 @@ def analyze(message: str, memory: dict | None = None, trace: list[TraceStep] | N
     if intent.overview:  # 概況題只給要求的數量（至少 3 項）
         findings = findings[: intent.n_wanted]
 
+    # 追問（「那哪一班最嚴重？」）要沿用這一題實際鑽到的年級與科目：
+    # 問題沒指定年級、科目時，原本只存了空值，追問就不再查成績（換一份資料測試時發現）
     new_memory = {
         k: v
-        for k, v in dict(memory or {}, grade=intent.grade, subject=intent.subject, semesters=intent.semesters).items()
+        for k, v in dict(
+            memory or {},
+            grade=intent.grade if intent.grade is not None else ctx.focus.get("grade"),
+            subject=intent.subject or ctx.focus.get("subject"),
+            semesters=intent.semesters,
+        ).items()
         if v
     }
     return Analysis(

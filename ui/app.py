@@ -23,7 +23,7 @@ busy = st.session_state.answering is not None
 
 INTRO = """你好，我是**校長 AI 決策助手**，可以協助你：
 
-- **分析全校成績**：比較 1132、1141、1142 三個學期各年級、班級、科目的平均，找出下滑或進步最多的地方，每項結論都附上可以重跑的查詢（evidence）。
+- **分析全校成績**：比較{semester_text}各年級、班級、科目的平均，找出下滑或進步最多的地方，每項結論都附上可以重跑的查詢（evidence）。
 - **查詢校務文件**：本學期的校務會議、數學與英語教學研究會、學習扶助計畫，回答時標註引用的段落。
 - **推測可能原因**：把成績變化和文件記錄的事件對照，並清楚分開「資料顯示的事實」與「推測」。
 {course_line}
@@ -32,7 +32,7 @@ INTRO = """你好，我是**校長 AI 決策助手**，可以協助你：
 可以點下面的範例開始，或在最下方輸入問題："""
 
 EXAMPLES = [
-    "最近一學期（1142）哪個年級的數學平均表現下滑最多？",
+    "最近一學期{latest}哪個年級的數學平均表現下滑最多？",
     "805 班的數學成績變化，跟本學期的人事異動有沒有關係？",
     "學習扶助開辦哪些科目？",
     "給我三個校務改善建議，要附上數據",
@@ -49,6 +49,10 @@ def features() -> dict:
 
 
 COURSE_ON = bool(features().get("course"))
+# 學期從 /health 讀（期末驗收會換一份成績資料），讀不到時用不帶學期的說法
+SEMS = features().get("semesters") or []
+INTRO = INTRO.replace("{semester_text}", f" {'、'.join(map(str, SEMS))} 共 {len(SEMS)} 個學期" if SEMS else "各學期")
+EXAMPLES = [q.replace("{latest}", f"（{SEMS[-1]}）" if SEMS else "") for q in EXAMPLES]
 if COURSE_ON:
     EXAMPLES = EXAMPLES[:4] + ["Python 課哪一題最多人卡關？"] + EXAMPLES[4:]
 INTRO = INTRO.replace(

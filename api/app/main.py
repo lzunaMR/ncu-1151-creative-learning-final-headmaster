@@ -1,6 +1,6 @@
 from fastapi import FastAPI
 
-from . import ollama_check, pipeline, regulations, retrieval, router
+from . import analytics, ollama_check, pipeline, regulations, retrieval, router
 from .pipeline import handle
 from .schemas import ChatRequest, ChatResponse
 
@@ -24,7 +24,13 @@ def startup():
 @app.get("/health")
 def health():
     # 規格只要求 200；另外附上 Ollama 狀態，方便 demo 時排查
-    return {"status": "ok", "ollama": ollama_check.STATUS, "features": {"course": router.COURSE_ENABLED}}
+    try:
+        sems = analytics.semesters()
+        scores = {"file": analytics.SCORES_CSV.name, "rows": len(analytics.load_scores())}
+    except Exception:  # noqa: BLE001  成績資料讀不到時 /health 仍回 200
+        sems, scores = [], {}
+    return {"status": "ok", "ollama": ollama_check.STATUS,
+            "features": {"course": router.COURSE_ENABLED, "semesters": sems, "scores": scores}}
 
 
 @app.post("/chat", response_model=ChatResponse)

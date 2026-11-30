@@ -27,6 +27,8 @@ services:
       NO_ANSWER_SIM: ${NO_ANSWER_SIM:-0.40}
       # Python 課程彙總資料（data/course/python/）不是助教提供的資料，預設關閉；設 1 開啟
       ENABLE_COURSE: ${ENABLE_COURSE:-0}
+      # 測試用：改讀另一份成績資料（scripts/check_alt_data.py）
+      PRINCIPAL_SCORES_CSV: ${PRINCIPAL_SCORES_CSV:-/data/principal/scores.csv}
       KNOWLEDGE_GUARD: ${KNOWLEDGE_GUARD:-intent,rule,prompt}
       ENABLE_REGULATIONS: ${ENABLE_REGULATIONS:-1}
       REGULATION_TRIGGER: ${REGULATION_TRIGGER:-keyword}
