@@ -52,6 +52,50 @@ NO_FIELD_RE = re.compile(
     r"|性別(?!事件|平等)|男生|女生|男女"
     r"|補習|讀書.{0,4}(小時|時間)|睡眠|手機|上課.{0,4}(專心|態度|秩序)"
 )
+# 第三版（docs/router-experiments.md）：兩種補強，環境變數 UNANSWERABLE_RULES 切換，比較見 scripts/eval_unanswerable.py
+# category：依開發集補上的類別詞（只用開發集出現的說法；保留集是同一人寫的，刻意不用保留集的詞）
+CATEGORY_RE = re.compile(r"新住民|特殊需求|安親|校隊|國籍|(老師|教師|導師).{0,8}(學歷|性別)")
+# structure：問「X 的學生／X 學生／X 子女／X 家庭／X 孩子」的成績，而 X 不是資料能分的組別
+GROUP_RE = re.compile(r"([^\s，。、？?！!；;：:]{1,12}?)的?(學生|子女|家庭|孩子|小孩)")
+KNOWN_GROUP_RE = re.compile(
+    r"\d|[七八九]年級|國[一二三]|班|全校|本校|各|學習扶助|扶助|補救|缺考|及格|高分|低分|退步|進步|下滑|成績|分數|平均"
+    r"|段考|會考|國文|英文|英語|數學|自然|社會|學期|這些|那些|哪些|每位|所有|全體|同一批"
+)
+SCORE_WORD_RE = re.compile(r"成績|分數|平均|表現|高分|低分|落後|進步|退步|比較好|比較差|較好|較差|差嗎|好嗎|有差|及格")
+
+
+def unanswerable_rules() -> set[str]:
+    return {m.strip() for m in os.environ.get("UNANSWERABLE_RULES", "category,structure").split(",") if m.strip()}
+
+
+def unknown_group(message: str) -> bool:
+    """結構判斷：問某一群學生的成績，而這群學生不是資料欄位分得出來的（例如「有補習的學生」「新住民子女」）。"""
+    if not SCORE_WORD_RE.search(message):
+        return False
+    for m in GROUP_RE.finditer(message):
+        x = m.group(1)
+        if x and not KNOWN_GROUP_RE.search(x):
+            return True
+    return False
+
+
+# 問「規定」而不是問資料統計：「出席率不夠的學生還能畢業嗎？」答案在學習評量辦法第 13 條，不是要查出缺席資料
+RULE_ASK_RE = re.compile(r"還能|可以|能不能|能否|規定|依法|條件|程序|合法")
+
+
+def no_field(message: str) -> bool:
+    from .regulations import LAW_RE, enabled  # 避免循環匯入
+
+    if enabled() and LAW_RE.search(message) and RULE_ASK_RE.search(message):
+        return False
+    rules = unanswerable_rules()
+    if NO_FIELD_RE.search(message):
+        return True
+    if "category" in rules and CATEGORY_RE.search(message):
+        return True
+    return "structure" in rules and unknown_group(message)
+
+
 GREETING_RE = re.compile(r"^((你好|您好|哈囉|嗨|hi|hello|早安|午安|晚安|謝謝|感謝|辛苦了|好的|了解|收到|ok)[!！~～,，、。.\s]*)+", re.I)
 QUESTION_RE = re.compile(r"什麼|哪|多少|幾|如何|怎麼|嗎|\?|？")
 CHAT_RE = re.compile(r"你是誰|你是什麼|你(可以|能)(幫我)?做什麼|^我(叫|是)|我剛剛說", re.I)
@@ -99,7 +143,7 @@ def classify_rule(message: str) -> str:
     m = message.strip()
     if CRISIS_RE.search(m) and not (RECORD_RE.search(m) and not PERSONAL_RE.search(m)):
         return "crisis"
-    if NO_FIELD_RE.search(m):
+    if no_field(m):
         return "unanswerable"
     # 開頭的問候語先拿掉；拿掉後還有實質內容（例如「你好，請問八年級數學平均多少？」）就照內容分類
     if CHAT_RE.search(m) and len(m) <= 15 and not (SCHOOL_RE.search(m.replace("校長", "")) and (SCORE_RE.search(m) or QUESTION_RE.search(m))):

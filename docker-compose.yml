@@ -30,6 +30,7 @@ services:
       # 測試用：改讀另一份成績資料（scripts/check_alt_data.py）
       PRINCIPAL_SCORES_CSV: ${PRINCIPAL_SCORES_CSV:-/data/principal/scores.csv}
       KNOWLEDGE_GUARD: ${KNOWLEDGE_GUARD:-intent,rule,prompt}
+      UNANSWERABLE_RULES: ${UNANSWERABLE_RULES:-category,structure}
       ENABLE_REGULATIONS: ${ENABLE_REGULATIONS:-1}
       REGULATION_TRIGGER: ${REGULATION_TRIGGER:-keyword}
       REGULATION_METHOD: ${REGULATION_METHOD:-hybrid}
