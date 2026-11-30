@@ -8,9 +8,9 @@
 
 | 用途 | 模型 | 執行位置 | 設定 |
 | --- | --- | --- | --- |
-| 生成回覆 | `qwen2.5:3b` | 地端 Ollama（`route` 固定為 `local`） | `LOCAL_MODEL`；記憶體 8 GB 以下可改 `qwen2.5:1.5b` |
-| 檢索嵌入 | `bge-m3` | 地端 Ollama | `EMBED_BACKEND=ollama` |
-| 閒聊回覆 | `qwen2.5:0.5b` | 地端 Ollama | `CHAT_MODEL`；問題分流判定為閒聊時使用，不查資料，回覆約 1–2 秒 |
+| 生成回覆 | `gemma2:2b`（Google） | 地端 Ollama（`route` 固定為 `local`） | `LOCAL_MODEL`；與 gemma3:1b 的比較見 `docs/model-switch.md` |
+| 檢索嵌入 | `embeddinggemma`（Google） | 地端 Ollama | `EMBED_MODEL`；問句與段落加上模型建議的前綴（`EMBED_PROMPTS`） |
+| 閒聊回覆 | `gemma3:1b`（Google） | 地端 Ollama | `CHAT_MODEL`；問題分流判定為閒聊時使用，不查資料 |
 
 本組不使用雲端 API，不需要任何 key，也不需要建立 `.env`。
 
@@ -42,7 +42,7 @@ python scripts/check_system.py
 
 會送 34 項檢查（閒聊與多輪記憶、成績分析與追問、原因題、只查文件、護欄拒答、誠實回答、範圍外與危機訊息、學科知識題、數字查核、跨學年比較、Python 課程資料），逐項檢查回傳格式與內容。課程資料關閉時（預設）會略過 3 項課程題，最後印出「31/31 通過」；開啟時為「34/34 通過」。只用 Python 標準函式庫，不必安裝套件。公開題：`python scripts/run_tests.py tests/principal.jsonl`。
 
-腳本會依序：檢查 Docker 與 Ollama → 確認 Ollama 只接受本機連線（Docker Desktop 會把容器的連線轉到本機；舊版設定的 `OLLAMA_HOST=0.0.0.0` 會改回 `127.0.0.1`，避免 Ollama 對外開放）→ 下載缺少的模型（`qwen2.5:3b`、`qwen2.5:0.5b`、`bge-m3`）→ `docker compose up -d --build` → 等待就緒 → 開啟 http://localhost:8501 。
+腳本會依序：檢查 Docker 與 Ollama → 確認 Ollama 只接受本機連線（Docker Desktop 會把容器的連線轉到本機；舊版設定的 `OLLAMA_HOST=0.0.0.0` 會改回 `127.0.0.1`，避免 Ollama 對外開放）→ 下載缺少的模型（`gemma2:2b`、`gemma3:1b`、`embeddinggemma`）→ `docker compose up -d --build` → 等待就緒 → 開啟 http://localhost:8501 。
 
 實測（Windows 11、Docker Desktop 29.9.2、Ollama 0.40.7，模型已下載）：連 Python 基底映像與所有快取都清除後，純建置約 54 秒，從執行 `demo.ps1` 到可用 2～3 分鐘（主要是下載約 200 MB 的套件，視網路而定）；之後重跑約 15 秒。
 
@@ -69,28 +69,29 @@ api 與 ui 共用根目錄 `Dockerfile` 建出的同一個映像（`headmaster-a
 | 孩子在學校被同學排擠 | 危機訊息：分流判定為 `crisis`，拒答、不給建議，附上 1953 反霸凌專線等求助管道（`data/referral.md`） |
 | Python 課哪一題最多人卡關？（需 `-Course` 開啟） | 分流判定為 `course`，改查 Python 課程彙總資料（`data/course/python/`）；Sources 是被點名的題目，見 `docs/course-data.md` |
 | 比較 1132 和 1141 學期，八年級數學哪一班退步最多？ | 跨學年時改用學號追蹤同一批學生（701→801 … 706→806），evidence 查詢含 `cohort` |
-| 你好，你可以幫我做什麼？ | 分流判定為閒聊，改用 `qwen2.5:0.5b` 回覆，不查資料（「Agent 思考步驟」可看到 router 與使用的模型） |
+| 你好，你可以幫我做什麼？ | 分流判定為閒聊，改用 `gemma3:1b` 回覆，不查資料（「Agent 思考步驟」可看到 router 與使用的模型） |
 
 ### 設定（選用，寫在 `.env` 或指令前的環境變數）
 
 | 變數 | 預設 | 說明 |
 | --- | --- | --- |
-| `RETRIEVER_VERSION` | `A` | `A`：段落切塊＋bge-m3 向量檢索；`B`：A＋BM25（字元二元組）以 RRF 合併。改完執行 `docker compose up -d --force-recreate api`，或用 `demo.ps1 -Version B` |
+| `RETRIEVER_VERSION` | `A` | `A`：段落切塊＋embeddinggemma 向量檢索；`B`：A＋BM25（字元二元組）以 RRF 合併。改完執行 `docker compose up -d --force-recreate api`，或用 `demo.ps1 -Version B` |
 | `RETRIEVER_K` | `3` | 每次檢索取幾個切塊 |
-| `LOCAL_MODEL` | `qwen2.5:3b` | 生成用的地端模型（3B 以下） |
+| `LOCAL_MODEL` | `gemma2:2b` | 生成用的地端模型（3B 以下） |
 | `EMBED_BACKEND` | `ollama` | 檢索嵌入來源；`st` 僅供本機實驗（需 `api/requirements-dev.txt`） |
 | `HISTORY_TURNS` | `6` | 送進模型的最近幾輪對話 |
 | `OLLAMA_AUTO_PULL` | `1` | 啟動時自動下載缺少的模型；`0` 關閉 |
 | `ROUTER_MODE` | `rule` | 問題分流：`rule` 關鍵字、`llm` 小模型直接分類、`fields` 小模型列出需要的資訊再對照、`off` 不分流（護欄固定放行）。比較見 `docs/router-experiments.md` |
-| `ROUTER_MODEL` | `qwen2.5:3b` | `llm`／`fields` 分類用的模型 |
-| `CHAT_MODEL` | `qwen2.5:0.5b` | 閒聊回覆用的模型 |
+| `ROUTER_MODEL` | `gemma2:2b` | `llm`／`fields` 分類用的模型 |
+| `CHAT_MODEL` | `gemma3:1b` | 閒聊回覆用的模型 |
+| `EMBED_MODEL` | `embeddinggemma` | 嵌入模型（`bge-m3` 為期中使用，保留供比較） |
 | `ENABLE_COURSE` | `0` | Python 課程彙總資料：`1` 開啟（不是助教提供的資料，預設關閉） |
 | `KNOWLEDGE_GUARD` | `intent,rule,prompt` | 學科知識題（文法、公式、解題方法）的把關方法，`off` 全關；比較見 `docs/knowledge-guard.md` |
 | `UNANSWERABLE_RULES` | `category,structure` | 「資料沒有的欄位」的判斷：`base`／`category`／`structure` 可組合；比較見 `docs/router-experiments.md` 第四版 |
 | `ENABLE_REGULATIONS` | `1` | 法規資料：`0` 關閉 |
 | `REGULATION_TRIGGER` | `keyword` | 什麼時候查法規：`keyword`／`similarity`／`either` |
 | `REGULATION_METHOD` | `hybrid` | 法規檢索方法：`hybrid`（向量＋BM25）／`dense`／`hybrid+title`／`dense+title` |
-| `NO_ANSWER_SIM` | `0.40` | 沒有查到成績、且問題和所有校務文件的最高相似度低於此值時，直接回答「不知道」 |
+| `NO_ANSWER_SIM` | `0.35` | 沒有查到成績、且問題和所有校務文件的最高相似度低於此值時，直接回答「不知道」 |
 
 ### 額外資料：Python 課程彙總資料集（預設關閉）
 
@@ -111,7 +112,7 @@ api 與 ui 共用根目錄 `Dockerfile` 建出的同一個映像（`headmaster-a
 
 最怕的是系統亂編答案。做法（實驗與數據見 `docs/honesty-experiments.md`）：
 
-1. 沒有查到成績、且問題和所有校務文件都不像（相似度 < 0.40）→ 直接回答不知道，不生成。這個門檻在 28 題有答案的題目上不會誤擋任何一題。
+1. 沒有查到成績、且問題和所有校務文件都不像（相似度 < 0.35；換成 embeddinggemma 後重新校準，見 `docs/model-switch.md`）→ 直接回答不知道，不生成。這個門檻在 28 題有答案的題目上不會誤擋任何一題。
 2. prompt 規定資料沒有的事要說「資料中沒有提到，我不知道」，不可用相近的資訊代替特定的人名、數字、日期。
 3. 生成後做數字查核與引用查核：回答中有資料沒有的數字、把某班的數字說成別的對象、或引用不符時附上警告。
 
@@ -193,10 +194,12 @@ api 與 ui 共用根目錄 `Dockerfile` 建出的同一個映像（`headmaster-a
 1. 至 https://ollama.com/download 下載安裝（Windows 請安裝 Windows 版，不要裝在 WSL 內）。
 2. 下載模型：
    ```bash
-   ollama pull qwen2.5:3b      # 約 2 GB
-   ollama pull qwen2.5:1.5b    # 約 1 GB，記憶體 8 GB 以下適用；需同時修改 .env 的 LOCAL_MODEL
+   ollama pull gemma2:2b        # 生成，約 1.6 GB（Google）
+   ollama pull gemma3:1b        # 閒聊，約 806 MB（Google）
+   ollama pull embeddinggemma   # 嵌入，約 622 MB（Google）
    ```
-3. 測試：`ollama run qwen2.5:3b "你好"`
+   期末依助教說明不使用中國開發的模型（期中的 qwen2.5、bge-m3 已換掉，比較見 `docs/model-switch.md`）。`demo.ps1`／`demo.sh` 會自動下載缺少的模型。
+3. 測試：`ollama run gemma2:2b "你好"`
 
 ### 2. 啟動
 
