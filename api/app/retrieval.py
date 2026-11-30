@@ -38,16 +38,19 @@ DEFAULT_K = int(os.environ.get("RETRIEVER_K", "3"))
 
 # 嵌入模型簡稱 → (Ollama 名稱, HuggingFace 名稱)。Ollama 沒有的只能用 st 跑實驗
 EMBED_MODELS = {
-    "bge-m3": ("bge-m3", "BAAI/bge-m3"),
+    "embeddinggemma": ("embeddinggemma", "google/embeddinggemma-300m"),  # Google；期末改用（不用中國開發的模型）
+    "bge-m3": ("bge-m3", "BAAI/bge-m3"),  # BAAI（中國），期中使用，留作比較
     "bge-small-zh": (None, "BAAI/bge-small-zh-v1.5"),
     "minilm": (None, "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"),
 }
 RERANK_MODEL = "BAAI/bge-reranker-base"
+# 系統使用的嵌入模型（檢索、找不到就說不知道、法規、課程資料共用）；比較見 docs/model-switch.md
+EMBED_MODEL = os.environ.get("EMBED_MODEL", "embeddinggemma").strip()
 
 # 每個設定只改需要比較的變因；A、B 之間只差 method
 PRESETS: dict[str, dict] = {
-    "A": dict(chunk="para", method="dense", embed="bge-m3"),
-    "B": dict(chunk="para", method="hybrid", embed="bge-m3", tokenizer="bigram"),
+    "A": dict(chunk="para", method="dense", embed=EMBED_MODEL),
+    "B": dict(chunk="para", method="hybrid", embed=EMBED_MODEL, tokenizer="bigram"),
     # --- 以下為比較實驗 ---
     "bm25-bigram": dict(chunk="para", method="bm25", tokenizer="bigram"),
     "bm25-jieba": dict(chunk="para", method="bm25", tokenizer="jieba"),
@@ -378,8 +381,22 @@ _st_models: dict[str, object] = {}
 _query_cache: dict[tuple, list[float]] = {}
 
 
-def embed(texts: list[str], model: str, backend: str | None = None) -> list[list[float]]:
-    """回傳 L2 正規化後的向量，內積即餘弦相似度。單一句子（問句）會快取，避免同一題重算。"""
+# embeddinggemma 的模型說明建議問句與文件加上不同的前綴；EMBED_PROMPTS=0 可關閉（比較見 docs/model-switch.md）
+EMBED_PROMPTS = os.environ.get("EMBED_PROMPTS", "1").strip() == "1"
+
+
+def _with_prompt(texts: list[str], model: str, kind: str) -> list[str]:
+    if model != "embeddinggemma" or not EMBED_PROMPTS:
+        return texts
+    if kind == "query":
+        return [f"task: search result | query: {t}" for t in texts]
+    return [f"title: none | text: {t}" for t in texts]
+
+
+def embed(texts: list[str], model: str, backend: str | None = None, kind: str = "doc") -> list[list[float]]:
+    """回傳 L2 正規化後的向量，內積即餘弦相似度。單一句子（問句）會快取，避免同一題重算。
+    kind：query（使用者的問題）或 doc（被檢索的段落）。"""
+    texts = _with_prompt(texts, model, kind)
     backend = backend or EMBED_BACKEND
     if len(texts) == 1:
         key = (model, backend, texts[0])
@@ -453,7 +470,7 @@ def get_index(cfg: dict) -> Index:
     key = (cfg["chunk"], tuple(sorted(chunk_args.items())), cfg.get("embed"), EMBED_BACKEND)
     if key not in _indexes:
         t0 = time.perf_counter()
-        idx = Index(chunk_documents(cfg["chunk"], embed_model=cfg.get("embed") or "bge-m3", **chunk_args))
+        idx = Index(chunk_documents(cfg["chunk"], embed_model=cfg.get("embed") or EMBED_MODEL, **chunk_args))
         if cfg.get("embed"):
             idx.vectors = embed([c.text for c in idx.chunks], cfg["embed"])
         idx.build_seconds = time.perf_counter() - t0
@@ -482,7 +499,7 @@ def _minmax(xs: list[float]) -> list[float]:
 def _method_scores(method: str, query: str, cfg: dict, idx: Index) -> list[float]:
     """單一方法對每個切塊的分數。dense、bm25 在這裡；其餘實驗方法在 rag_variants.py。"""
     if method == "dense":
-        q = embed([query], cfg["embed"])[0]
+        q = embed([query], cfg["embed"], kind="query")[0]
         return [_dot(q, v) for v in idx.vectors]
     if method == "bm25":
         return idx.bm25[cfg["tokenizer"]].scores(tokenize(query, cfg["tokenizer"]))

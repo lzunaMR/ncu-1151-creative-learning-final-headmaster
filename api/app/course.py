@@ -55,9 +55,9 @@ def search_problems(query: str, k: int = 3) -> list[Source]:
     if _index is None:
         ids = list(probs)
         texts = [probs[i] for i in ids]
-        _index = (ids, retrieval.embed(texts, "bge-m3"), retrieval.BM25([retrieval.tokenize(t) for t in texts]))
+        _index = (ids, retrieval.embed(texts, retrieval.EMBED_MODEL), retrieval.BM25([retrieval.tokenize(t) for t in texts]))
     ids, vecs, bm25 = _index
-    q = retrieval.embed([query], "bge-m3")[0]
+    q = retrieval.embed([query], retrieval.EMBED_MODEL, kind="query")[0]
     n = range(len(ids))
     dense = sorted(n, key=lambda i: -retrieval._dot(q, vecs[i]))
     sparse_scores = bm25.scores(retrieval.tokenize(query))
