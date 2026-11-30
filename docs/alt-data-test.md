@@ -68,7 +68,7 @@
 | B | 8/8 |
 | C | 8/8 |
 
-原始資料的回歸檢查：check_system.py 35/35（公開題與 evidence 重跑在撰寫時仍在執行，結果見 PR）
+原始資料的回歸檢查：check_system.py 35/35、公開題 12/12、my_tests 2/2、evidence 重跑 20/20（全部在修正後跑一次）
 
 ## 限制
 
