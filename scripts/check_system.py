@@ -140,6 +140,16 @@ def checks():
          lambda r: has(r, "數學 -5.55") + has(r, "英文 -0.70") + recs(r)),
         ("成績分析：問年級某科平均時要有整體平均", ["七年級國文的平均是多少？"],
          lambda r: has(r, "整體平均 74.82") + recs(r)),
+        # 法規（data/regulations/，全國法規資料庫）
+        ("法規：引用條文原文，並附在 sources", ["教師一學年可以請幾天事假？"],
+         lambda r: passed(r) + src(r, "R-LEAVE-3") + has(r, "全國法規資料庫原文") + has(r, "七日")),
+        ("法規：校長問霸凌的定義不是危機訊息", ["法規怎麼定義霸凌？"],
+         lambda r: passed(r) + src(r, "R-BULLY-4") + ([] if "1925" not in r["answer"] else ["不應附危機專線"])),
+        ("法規：沒有收錄的法規直接說不知道，不憑記憶回答", ["教師法規定教師可以拒絕哪些工作？"],
+         lambda r: has(r, "沒有《教師法》") + ([] if not r["sources"] else ["不應附 sources"])),
+        ("法規：校長的成績題不附法規、校務文件的段落不變", ["最近一學期（1142）哪個年級的數學平均表現下滑最多？"],
+         lambda r: ([] if not any(i.startswith("R-") for i in ids(r)) else [f"不應附法規，實際 {ids(r)}"])
+         + ([] if "regulation" not in [t["step"] for t in r["trace"]] else ["不應查法規"])),
         ("跨學年班級比較：追蹤同一批學生（703→803）", ["比較 1132 和 1141 學期，八年級數學哪一班退步最多？"],
          lambda r: recs(r) + ([] if any("cohort" in e["query"] for x in r.get("recommendations") or [] for e in x["evidence"])
                               else ["evidence 應有追蹤同一批學生的查詢（cohort）"]) + has(r, "→8")),
