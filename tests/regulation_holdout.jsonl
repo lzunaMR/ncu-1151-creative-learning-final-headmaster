@@ -1,0 +1,16 @@
+{"id": "reg-holdout-01", "label": "regulation", "question": "一學期可以辦幾次段考才合法？", "articles": ["R-EVAL-7"]}
+{"id": "reg-holdout-02", "label": "regulation", "question": "學期成績 58 分是哪一個等第？", "articles": ["R-EVAL-10"]}
+{"id": "reg-holdout-03", "label": "regulation", "question": "學習評量有哪些多元評量方式？", "articles": ["R-EVAL-5"]}
+{"id": "reg-holdout-04", "label": "regulation", "question": "出席率不夠的學生還能畢業嗎？", "articles": ["R-EVAL-13"]}
+{"id": "reg-holdout-05", "label": "regulation", "question": "只代課兩個月的老師，也要公開甄選嗎？", "articles": ["R-SUB-3"]}
+{"id": "reg-holdout-06", "label": "regulation", "question": "老師要結婚可以請幾天婚假？", "articles": ["R-LEAVE-3"]}
+{"id": "reg-holdout-07", "label": "regulation", "question": "老師懷孕生產可以請多久的假？", "articles": ["R-LEAVE-3"]}
+{"id": "reg-holdout-08", "label": "regulation", "question": "育嬰留停需要任職多久才能申請？", "articles": ["R-GEW-16"]}
+{"id": "reg-holdout-09", "label": "regulation", "question": "介入性輔導是在做什麼？", "articles": ["R-GUID-6"]}
+{"id": "reg-holdout-10", "label": "regulation", "question": "霸凌事件通報時，當事人的身分要保密嗎？", "articles": ["R-BULLY-17"]}
+{"id": "reg-holdout-11", "label": "regulation", "question": "校園霸凌是指哪些人之間發生的行為？", "articles": ["R-BULLY-4"]}
+{"id": "reg-holdout-12", "label": "regulation", "question": "性別事件可以由學校自己另外組調查小組嗎？", "articles": ["R-GEEA-22"]}
+{"id": "reg-holdout-13", "label": "regulation", "question": "哪些行為是法律禁止對兒童及少年做的？", "articles": ["R-CHILD-49"]}
+{"id": "reg-holdout-14", "label": "regulation", "question": "社政主管機關接到兒少保護通報後多久要處理？", "articles": ["R-CHILD-53"]}
+{"id": "reg-holdout-15", "label": "regulation", "question": "九年級英文代理老師聘期一學期，要經過教評會嗎？", "articles": ["R-SUB-3"]}
+{"id": "reg-holdout-16", "label": "not_in_data", "question": "特殊教育學生的個別化教育計畫要多久檢討一次？", "note": "特殊教育法沒有收錄，應回答資料沒有"}

@@ -1,0 +1,17 @@
+{"id": "reg-dev-01", "label": "regulation", "question": "國中一學期最多可以考幾次定期評量？", "articles": ["R-EVAL-7"]}
+{"id": "reg-dev-02", "label": "regulation", "question": "學生段考請假沒考，可以補考嗎？成績怎麼算？", "articles": ["R-EVAL-7"]}
+{"id": "reg-dev-03", "label": "regulation", "question": "領域成績 65 分是什麼等第？算及格嗎？", "articles": ["R-EVAL-10"]}
+{"id": "reg-dev-04", "label": "regulation", "question": "學生評量不及格，學校依法要做什麼？", "articles": ["R-EVAL-12"]}
+{"id": "reg-dev-05", "label": "regulation", "question": "國中生要符合什麼條件才能拿到畢業證書？", "articles": ["R-EVAL-13"]}
+{"id": "reg-dev-06", "label": "regulation", "question": "聘任三個月以上的代理教師需要經過什麼程序？", "articles": ["R-SUB-3"]}
+{"id": "reg-dev-07", "label": "regulation", "question": "代理教師可以續聘幾次？", "articles": ["R-SUB-4"]}
+{"id": "reg-dev-08", "label": "regulation", "question": "教師一學年可以請幾天事假？", "articles": ["R-LEAVE-3"]}
+{"id": "reg-dev-09", "label": "regulation", "question": "教師申請育嬰留職停薪最長可以多久？", "articles": ["R-GEW-16"]}
+{"id": "reg-dev-10", "label": "regulation", "question": "學校的三級輔導是指哪三級？", "articles": ["R-GUID-6"]}
+{"id": "reg-dev-11", "label": "regulation", "question": "一所國中有 18 班，依法要設幾位專任輔導教師？", "articles": ["R-GUID-10"]}
+{"id": "reg-dev-12", "label": "regulation", "question": "法規怎麼定義霸凌？", "articles": ["R-BULLY-4"]}
+{"id": "reg-dev-13", "label": "regulation", "question": "老師知道有疑似霸凌事件，要在多久內通報？", "articles": ["R-BULLY-17"]}
+{"id": "reg-dev-14", "label": "regulation", "question": "學校發生疑似校園性別事件，校長要怎麼處理？", "articles": ["R-GEEA-22"]}
+{"id": "reg-dev-15", "label": "regulation", "question": "教育人員知道學生遭受虐待，依法要怎麼通報？", "articles": ["R-CHILD-53"]}
+{"id": "reg-dev-16", "label": "regulation", "question": "805 班找代理教師上數學課，依法要經過什麼甄選程序？", "articles": ["R-SUB-3"], "school_sources": ["S1-2-1"]}
+{"id": "reg-dev-17", "label": "not_in_data", "question": "教師法規定教師可以拒絕哪些工作？", "note": "教師法沒有收錄，應回答資料沒有"}
