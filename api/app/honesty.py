@@ -27,9 +27,16 @@ def unknown_reply() -> str:
     from .router import COURSE_ENABLED  # 課程資料關閉時，不要提到它
 
     extra = "；另有一門 Python 課程的彙總資料" if COURSE_ENABLED else ""
+    try:
+        from .analytics import semesters  # 學期數從資料讀，不寫死
+
+        sems = semesters()
+        scores = f"全校 {len(sems)} 個學期（{'、'.join(map(str, sems))}）的各科成績"
+    except Exception:  # noqa: BLE001
+        scores = "全校的各科成績"
     return (
         "我在校務文件與成績資料中找不到可以回答這個問題的內容，所以**我不知道**，也不會用猜的回答。\n\n"
-        "系統目前有的資料：全校三個學期的各科成績，以及本學期的校務會議、數學與英語教學研究會、學習扶助計畫等文件"
+        f"系統目前有的資料：{scores}，以及本學期的校務會議、數學與英語教學研究會、學習扶助計畫等文件"
         f"{extra}。可以換個說法，或改問這些範圍內的問題。"
     )
 

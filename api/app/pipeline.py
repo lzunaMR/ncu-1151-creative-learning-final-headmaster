@@ -307,6 +307,19 @@ def handle(session_id: str, message: str) -> ChatResponse:
             recommendations=ca.recommendations,
         )
 
+    try:
+        missing_sems = analytics.missing_semesters(message)
+    except Exception:  # noqa: BLE001
+        missing_sems = []
+    if missing_sems:
+        # 問到資料沒有的學期：不拿其他學期的數字代替
+        have = "、".join(map(str, analytics.semesters()))
+        answer = (f"成績資料中沒有 {'、'.join(map(str, missing_sems))} 學期，所以我不知道那個學期的成績，"
+                  f"也不會用其他學期的數字代替。\n\n資料中的學期：{have}。可以改問這些學期。")
+        trace.append(TraceStep(step="analytics", detail=f"問題提到資料中沒有的學期 {missing_sems}，不計算、不生成"))
+        history += [{"role": "user", "content": message}, {"role": "assistant", "content": answer}]
+        return ChatResponse(answer=answer, route="local", guardrail=guardrail, sources=[], trace=trace, recommendations=[])
+
     law_question = regulations.enabled() and regulations.wanted(message)
     missing = regulations.uncollected_laws(message) if law_question else []
     if missing:
