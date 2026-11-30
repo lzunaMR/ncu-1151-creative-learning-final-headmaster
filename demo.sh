@@ -5,6 +5,8 @@
 #   ./demo.sh          # 版本 A（預設）
 #   ./demo.sh B        # 版本 B（向量＋BM25）
 #   ./demo.sh A course # 一併開啟 Python 課程資料（預設關閉，不是助教提供的資料）
+#   ./demo.sh A noreg  # 關閉法規資料（預設開啟；全國法規資料庫，不是助教提供的資料）
+#   ./demo.sh B course noreg  # 選項可以一起用
 #   ./demo.sh stop     # 關閉
 #
 # 會做的事：檢查 Docker 與 Ollama → 下載缺少的模型 → docker compose up --build → 等待就緒 → 開啟瀏覽器
@@ -44,8 +46,11 @@ done
 
 step "建置並啟動容器（檢索版本 $VERSION）"
 t0=$(date +%s)
-COURSE=0; [ "${2:-}" = "course" ] && COURSE=1
-RETRIEVER_VERSION="$VERSION" ENABLE_COURSE="$COURSE" docker compose up -d --build --force-recreate
+COURSE=0; REGS=1
+for opt in "${@:2}"; do
+  case "$opt" in course) COURSE=1 ;; noreg) REGS=0 ;; *) fail "不認得的選項：$opt（可用 course、noreg）" ;; esac
+done
+RETRIEVER_VERSION="$VERSION" ENABLE_COURSE="$COURSE" ENABLE_REGULATIONS="$REGS" docker compose up -d --build --force-recreate
 
 step "等待服務就緒"
 for _ in $(seq 1 200); do
