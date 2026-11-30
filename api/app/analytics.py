@@ -198,8 +198,8 @@ def _find_subject(message: str, subjects: list[str]) -> str | None:
     return found[0] if found else None
 
 
-def parse(message: str, df: pd.DataFrame, memory: dict | None = None) -> Intent | None:
-    """回傳 None 代表這題不需要查成績。"""
+def parse(message: str, df: pd.DataFrame, memory: dict | None = None, law_question: bool = False) -> Intent | None:
+    """回傳 None 代表這題不需要查成績。law_question：法規類問題（regulations.wanted）。"""
     memory = memory or {}
     sems = sorted(_py(s) for s in df.semester.unique())
     grades = {_py(g) for g in df.grade.unique()}
@@ -220,6 +220,8 @@ def parse(message: str, df: pd.DataFrame, memory: dict | None = None) -> Intent 
     multi_subject = len(_find_subjects(message, subjects)) >= 2
 
     has_entity = bool(sem_hits or grade or klass is not None or subject)
+    if law_question and not has_entity:
+        return None  # 問法規（「65 分是什麼等第？」）而沒有指定學期、年級、班級、科目時，不附上不相關的成績
     needs = has_entity or bool(DATA_RE.search(message))
     if knowledge.enabled("intent") and subject and not (sem_hits or grade or klass is not None):
         # 只有科目名稱（「英文的現在完成式怎麼用？」）不代表在問成績，還要有成績相關的詞
@@ -576,9 +578,10 @@ def _plan(intent: Intent, ctx: Ctx) -> list[Finding]:
     return [r[0]] + _drill_class(ctx, gg, ss)
 
 
-def analyze(message: str, memory: dict | None = None, trace: list[TraceStep] | None = None) -> Analysis:
+def analyze(message: str, memory: dict | None = None, trace: list[TraceStep] | None = None,
+            law_question: bool = False) -> Analysis:
     df = load_scores()
-    intent = parse(message, df, memory)
+    intent = parse(message, df, memory, law_question)
     if intent is None:
         if trace is not None:
             trace.append(TraceStep(step="intent", detail="不需要查成績資料"))

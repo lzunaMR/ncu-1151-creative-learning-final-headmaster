@@ -56,24 +56,7 @@ def not_answered(answer: str, refused: bool) -> bool:
     return refused or any(w in answer for w in FIXED_REPLIES) or (len(body) <= 40 and any(w in body for w in NOT_ANSWERED))
 
 
-def rows(name: str) -> list[dict]:
-    return [json.loads(l) for l in open(ROOT / "tests" / name, encoding="utf-8") if l.strip()]
-
-
-def last(c: dict) -> str:
-    return c["turns"][-1] if "turns" in c else c["question"]
-
-
-def principal_questions() -> list[str]:
-    """與 scripts/eval_scope.py 相同的校長題（去重；課程資料關閉時不含課程題）。"""
-    qs = [last(c) for c in rows("principal.jsonl") if c["tier"] != "unanswerable"]
-    qs += [last(c) for c in rows("retrieval_eval.jsonl") + rows("retrieval_eval_hard.jsonl")]
-    for f in ("router_eval.jsonl", "router_eval_holdout.jsonl", "router_eval_holdout2.jsonl"):
-        # 課程題只在課程資料開啟時算（關閉時回答不知道是對的）
-        keep = ("scores", "docs", "cause", "course") if router.COURSE_ENABLED else ("scores", "docs", "cause")
-        qs += [last(c) for c in rows(f) if c["label"] in keep]
-    qs += [last(c) for c in rows("scope_holdout.jsonl") if c["label"] == "principal"]
-    return list(dict.fromkeys(qs))
+from eval_sets import last, principal_questions, rows  # noqa: E402,F401
 
 
 def ask(q: str, n: int = 1) -> dict:
