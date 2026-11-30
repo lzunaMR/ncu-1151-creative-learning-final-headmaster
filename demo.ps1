@@ -4,6 +4,7 @@
 #   .\demo.ps1               # 版本 A（預設）
 #   .\demo.ps1 -Version B    # 版本 B（向量＋BM25）
 #   .\demo.ps1 -Course       # 一併開啟 Python 課程資料（預設關閉，不是助教提供的資料）
+#   .\demo.ps1 -NoRegulations  # 關閉法規資料（預設開啟；全國法規資料庫，不是助教提供的資料）
 #   .\demo.ps1 -Stop         # 關閉
 # 若出現「已停用指令碼執行」：powershell -ExecutionPolicy Bypass -File .\demo.ps1
 #
@@ -13,12 +14,13 @@
 param(
     [ValidateSet("A", "B")] [string]$Version = "A",
     [switch]$Course,
+    [switch]$NoRegulations,
     [switch]$Stop
 )
 # 不用 Stop：Windows PowerShell 5.1 會把原生指令（docker、ollama）寫到 stderr 的進度訊息當成錯誤
 $ErrorActionPreference = "Continue"
 Set-Location $PSScriptRoot
-$Models = @("qwen2.5:3b", "qwen2.5:0.5b", "bge-m3")
+$Models = @("gemma2:2b", "gemma3:1b", "embeddinggemma")
 
 function Step($msg) { Write-Host "`n==> $msg" -ForegroundColor Cyan }
 function Fail($msg) { Write-Host "`n[錯誤] $msg" -ForegroundColor Red; exit 1 }
@@ -43,16 +45,17 @@ function Start-Ollama {
     for ($i = 0; $i -lt 30 -and -not (Test-Ollama); $i++) { Start-Sleep 1 }
 }
 
-# 容器要透過 host.docker.internal 連進來，Ollama 預設只聽 127.0.0.1 會連不到
+# Docker Desktop 會把容器對 host.docker.internal 的連線轉到本機 127.0.0.1，Ollama 只需要聽本機。
+# 舊版腳本曾設定 OLLAMA_HOST=0.0.0.0，會讓 Ollama 對整個網路開放（有公開 IP 時任何人都能用、能下載模型），這裡改回本機。
 $listen = Get-NetTCPConnection -LocalPort 11434 -State Listen -ErrorAction SilentlyContinue
-$onlyLocal = $listen -and -not ($listen | Where-Object { $_.LocalAddress -in @("0.0.0.0", "::") })
-if (-not (Test-Ollama) -or $onlyLocal) {
-    if ($onlyLocal -or [Environment]::GetEnvironmentVariable("OLLAMA_HOST", "User") -ne "0.0.0.0") {
-        Write-Host "    設定 OLLAMA_HOST=0.0.0.0（使用者環境變數），讓容器能連到 Ollama"
-        [Environment]::SetEnvironmentVariable("OLLAMA_HOST", "0.0.0.0", "User")
-    }
-    $env:OLLAMA_HOST = "0.0.0.0"
-    Write-Host "    重新啟動 Ollama…"
+$exposed = $listen | Where-Object { $_.LocalAddress -in @("0.0.0.0", "::") }
+if ([Environment]::GetEnvironmentVariable("OLLAMA_HOST", "User") -in @("0.0.0.0", "0.0.0.0:11434")) {
+    Write-Host "    OLLAMA_HOST 是 0.0.0.0（會對外開放），改回 127.0.0.1"
+    [Environment]::SetEnvironmentVariable("OLLAMA_HOST", "127.0.0.1:11434", "User")
+}
+if (-not (Test-Ollama) -or $exposed) {
+    $env:OLLAMA_HOST = "127.0.0.1:11434"
+    Write-Host "    （重新）啟動 Ollama，只接受本機連線…"
     Start-Ollama
 }
 if (-not (Test-Ollama)) { Fail "Ollama 啟動失敗，請手動開啟 Ollama 後再執行一次。" }
@@ -65,9 +68,10 @@ foreach ($m in $Models) {
     else { Write-Host "    下載 $m（只有第一次需要）"; & $ollama pull $m; if ($LASTEXITCODE -ne 0) { Fail "下載 $m 失敗" } }
 }
 
-Step "建置並啟動容器（檢索版本 $Version；Python 課程資料：$(if ($Course) { '開啟' } else { '關閉' })）"
+Step "建置並啟動容器（檢索版本 $Version；Python 課程資料：$(if ($Course) { '開啟' } else { '關閉' })；法規資料：$(if ($NoRegulations) { '關閉' } else { '開啟' })）"
 $env:RETRIEVER_VERSION = $Version
 $env:ENABLE_COURSE = $(if ($Course) { "1" } else { "0" })
+$env:ENABLE_REGULATIONS = $(if ($NoRegulations) { "0" } else { "1" })
 $t0 = Get-Date
 docker compose up -d --build --force-recreate
 if ($LASTEXITCODE -ne 0) { Fail "docker compose 失敗，請看上方訊息。" }

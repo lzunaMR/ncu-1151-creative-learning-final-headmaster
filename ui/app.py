@@ -26,7 +26,7 @@ INTRO = """你好，我是**校長 AI 決策助手**，可以協助你：
 - **分析全校成績**：比較{semester_text}各年級、班級、科目的平均，找出下滑或進步最多的地方，每項結論都附上可以重跑的查詢（evidence）。
 - **查詢校務文件**：本學期的校務會議、數學與英語教學研究會、學習扶助計畫，回答時標註引用的段落。
 - **推測可能原因**：把成績變化和文件記錄的事件對照，並清楚分開「資料顯示的事實」與「推測」。
-{course_line}
+{course_line}{regulation_line}
 資料裡沒有的事（例如評價老師、出缺席、家庭背景），或找不到相關內容時，我會直接說**不知道**，不會用猜的。解題、出題、教材摘要等不是校務的問題，我也不回答；若是孩子的安全問題，我會提供求助專線。
 
 可以點下面的範例開始，或在最下方輸入問題："""
@@ -49,6 +49,14 @@ def features() -> dict:
 
 
 COURSE_ON = bool(features().get("course"))
+REGULATIONS_ON = bool(features().get("regulations"))
+INTRO = INTRO.replace(
+    "{regulation_line}",
+    "- **查詢相關法規**：學習評量、代理教師聘任、教師請假、學生輔導、校園霸凌、性別平等、兒少保護等全國法規條文，"
+    "回答時附上條文原文（額外資料，可關閉）。\n" if REGULATIONS_ON else "",
+)
+if REGULATIONS_ON:
+    EXAMPLES = EXAMPLES + ["代理教師可以續聘幾次？"]
 # 學期從 /health 讀（期末驗收會換一份成績資料），讀不到時用不帶學期的說法
 SEMS = features().get("semesters") or []
 INTRO = INTRO.replace("{semester_text}", f" {'、'.join(map(str, SEMS))} 共 {len(SEMS)} 個學期" if SEMS else "各學期")

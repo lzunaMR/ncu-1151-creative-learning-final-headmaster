@@ -127,7 +127,7 @@ def _build(method: str):
         with_title = method.endswith("+title")
         texts = [f"{arts[i].title}\n{arts[i].body}" if with_title else arts[i].body for i in ids]
         # 分批嵌入：四百多條一次送，Ollama 的 runner 曾中斷連線（400，connection refused）；單條或小批都正常
-        vecs = [v for i in range(0, len(texts), 32) for v in retrieval.embed(texts[i:i + 32], "bge-m3")]
+        vecs = [v for i in range(0, len(texts), 32) for v in retrieval.embed(texts[i:i + 32], retrieval.EMBED_MODEL)]
         bm25 = retrieval.BM25([retrieval.tokenize(t) for t in texts])
         _cache[method] = (arts, ids, vecs, bm25)
     return _cache[method]
@@ -142,7 +142,7 @@ def search(query: str, k: int = 3, how: str | None = None) -> list[tuple[Article
     how = how or method()
     arts, ids, vecs, bm25 = _index(how)
     query = expand(query)
-    q = retrieval.embed([query], "bge-m3")[0]
+    q = retrieval.embed([query], retrieval.EMBED_MODEL, kind="query")[0]
     sims = [retrieval._dot(q, v) for v in vecs]
     n = range(len(ids))
     dense = sorted(n, key=lambda i: -sims[i])
@@ -157,7 +157,7 @@ def search(query: str, k: int = 3, how: str | None = None) -> list[tuple[Article
 
 def top_similarity(query: str) -> float:
     arts, ids, vecs, _ = _index(method())
-    q = retrieval.embed([query], "bge-m3")[0]
+    q = retrieval.embed([query], retrieval.EMBED_MODEL, kind="query")[0]
     return max(retrieval._dot(q, v) for v in vecs)
 
 

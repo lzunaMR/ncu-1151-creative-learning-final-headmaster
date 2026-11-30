@@ -30,7 +30,8 @@ def health():
     except Exception:  # noqa: BLE001  成績資料讀不到時 /health 仍回 200
         sems, scores = [], {}
     return {"status": "ok", "ollama": ollama_check.STATUS,
-            "features": {"course": router.COURSE_ENABLED, "semesters": sems, "scores": scores}}
+            "features": {"course": router.COURSE_ENABLED, "regulations": regulations.enabled(),
+                         "semesters": sems, "scores": scores}}
 
 
 @app.post("/chat", response_model=ChatResponse)

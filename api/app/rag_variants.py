@@ -22,7 +22,7 @@ import httpx
 from . import retrieval as R
 
 LLM_BACKEND = os.environ.get("LLM_BACKEND", R.EMBED_BACKEND)
-LOCAL_MODEL = os.environ.get("LOCAL_MODEL", "qwen2.5:3b")
+LOCAL_MODEL = os.environ.get("LOCAL_MODEL", "gemma2:2b")
 HF_LLM = "Qwen/Qwen2.5-1.5B-Instruct"
 LLM_CACHE = os.environ.get("LLM_CACHE")
 

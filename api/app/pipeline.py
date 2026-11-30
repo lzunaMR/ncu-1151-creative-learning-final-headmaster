@@ -41,7 +41,7 @@ def _env(name: str, default: str = "") -> str:
 
 # 不用 localhost：Windows 會先試 IPv6 ::1，每次連線多等約 2 秒
 OLLAMA_URL = _env("OLLAMA_URL", "http://127.0.0.1:11434").rstrip("/")
-LOCAL_MODEL = _env("LOCAL_MODEL", "qwen2.5:3b")
+LOCAL_MODEL = _env("LOCAL_MODEL", "gemma2:2b")  # Google；比較見 docs/model-switch.md
 HISTORY_TURNS = int(_env("HISTORY_TURNS", "6") or 6)  # 送進模型的最近幾輪對話
 
 # session_id → 對話歷史（只存使用者原話與最終回覆）。重啟就會消失
@@ -52,13 +52,13 @@ _memory: dict[str, dict] = defaultdict(dict)
 SYSTEM_PROMPT = """你是國中校長的 AI 決策助手，請用繁體中文回答，簡潔、條列。
 規則：
 1. 數字只能使用「資料事實」中出現的數字，不可以自己計算或編造新的數字。
-2. 引用校務文件時，在句尾用 [段落id] 標註，例如 [S1-2-1]；只引用和問題有關的段落，無關的不要提。
+2. 引用校務文件時，在句尾用方括號標註那一段開頭的編號（校務文件是 S 開頭）；只引用這次提供、而且和問題有關的段落，不要自己編編號，也不要照抄這條規則的文字。
 3. 成績資料只有學期、年級、班級、學號、科目、分數，沒有教師、出缺席、家庭背景等資訊。
 4. 說明原因時一律寫成「可能」「推測」，因為文件提到某件事，不代表成績一定受它影響。
 5. 資料與文件都沒有的事，直接說「資料中沒有提到，我不知道」，不要猜測，也不要給一般性的常識答案。
 6. 問題問的是特定的人名、數字、日期或結果，而資料沒有寫出來時，就說沒有；不要用相近的資訊代替
    （例如問「誰是負責人」，資料只寫了「某某代表出席」，不能說那位代表就是負責人）。
-8. 引用法規條文時用 [R-代碼-條號] 標註，例如 [R-SUB-3]。只說明條文的規定，不要判斷個案是否違法或該如何處分；
+8. 引用法規條文時，用方括號標註那一條開頭的編號（法規是 R 開頭）。只說明條文的規定，不要判斷個案是否違法或該如何處分；
    個案要由學校相關委員會或主管機關依程序認定。問到沒有收錄的法規時，說資料中沒有，不要憑記憶回答。
    條文寫了答案（次數、天數、期限、條件）時，直接引用條文的文字回答，不要說不知道；條文沒寫的，不要自己推論成「可以」或「不可以」。"""
 
@@ -150,7 +150,7 @@ def build_messages(message: str, history: list[dict], analysis: analytics.Analys
     if analysis.used:
         parts.append(
             "回答方式：不要重抄上面的數字表格。直接寫出對這些事實的解讀、可能的原因（標明是推測，"
-            "有文件依據時附 [段落id]），以及具體可行的建議。"
+            "有文件依據時在句尾用方括號附上該段的編號），以及具體可行的建議。"
         )
     return [
         {"role": "system", "content": "\n\n".join(parts)},
@@ -168,6 +168,9 @@ def tidy(model_text: str) -> str:
         if mark in model_text:
             model_text = model_text.rsplit(mark, 1)[1]
     model_text = re.sub(r"【相關法規條文】.*?(?:\n\n|$)", "", model_text, flags=re.S)  # 模型照抄歷史中的條文段落
+    # gemma2:2b 會照抄 prompt 的字面說法：「[段落id: S2-3-2]」改成「[S2-3-2]」，單獨的「[段落id]」拿掉
+    model_text = re.sub(r"\[段落\s*id\s*[:：]\s*([^\]]+)\]", r"[\1]", model_text, flags=re.I)
+    model_text = re.sub(r"\s*\[段落\s*id\]", "", model_text, flags=re.I)
     # 上一輪附的 ⚠ 警告會留在對話歷史裡，模型有時照抄，這裡拿掉（本輪的警告由下面的查核重新產生）
     model_text = "\n".join(l for l in model_text.splitlines() if not l.lstrip().startswith("⚠"))
     return model_text.replace("【資料顯示的事實】", "").strip()

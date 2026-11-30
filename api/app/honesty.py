@@ -20,8 +20,8 @@ from . import retrieval
 from .schemas import Source
 
 OLLAMA_URL = os.environ.get("OLLAMA_URL", "http://127.0.0.1:11434").strip().rstrip("/")
-SIM_THRESHOLD = float(os.environ.get("NO_ANSWER_SIM", "0.40"))
-JUDGE_MODEL = os.environ.get("JUDGE_MODEL", "qwen2.5:3b").strip()
+SIM_THRESHOLD = float(os.environ.get("NO_ANSWER_SIM", "0.35"))  # embeddinggemma＋前綴重新校準，見 docs/model-switch.md
+JUDGE_MODEL = (os.environ.get("JUDGE_MODEL") or os.environ.get("LOCAL_MODEL") or "gemma2:2b").strip()
 
 def unknown_reply() -> str:
     from .router import COURSE_ENABLED  # 課程資料關閉時，不要提到它
@@ -59,7 +59,7 @@ JUDGE_PROMPT = """你是查核員。下面是系統找到的資料，請判斷�
 NUM_RE = re.compile(r"(?<![A-Za-z0-9.])\d+(?:\.\d+)?")
 ID_RE = re.compile(r"\[?(?:S\d+-\d+-\d+|PY-[A-Z0-9-]+|R-[A-Z]+-[\d-]+)\]?")
 # 資料事實中「某班的值」：801 班 -4.44／805 班：64.64 → 52.24／705→805 班 -1.72
-CLASS_VAL_RE = re.compile(r"(?<!\d)(\d{3}) 班[：:]?\s*([+-]?\d+(?:\.\d+)?)(?:\s*→\s*(\d+(?:\.\d+)?))?")
+CLASS_VAL_RE = re.compile(r"(?<!\d)(?:(\d{3})→)?(\d{3}) 班[：:]?\s*([+-]?\d+(?:\.\d+)?)(?:\s*→\s*(\d+(?:\.\d+)?))?")
 SENT_END_RE = re.compile(r"[。！？\n]")
 CLAUSE_RE = re.compile(r"[，。；、！？\n（）()]")
 
@@ -86,9 +86,10 @@ def misattributed_numbers(text: str, facts: list[str]) -> list[tuple[str, str]]:
     owners: dict[float, set[str]] = {}
     for f in facts:
         for m in CLASS_VAL_RE.finditer(f):
-            for v in (m.group(2), m.group(3)):
+            classes = {c for c in (m.group(1), m.group(2)) if c}  # 「704→804 班」兩個班號都算
+            for v in (m.group(3), m.group(4)):
                 if v:
-                    owners.setdefault(abs(float(v)), set()).add(m.group(1))
+                    owners.setdefault(abs(float(v)), set()).update(classes)
     # 同一個數值也出現在「不是某班的值」的位置（例如年級平均），就不判斷，避免誤報
     others = {abs(float(n)) for f in facts for n in _numbers(CLASS_VAL_RE.sub(" ", f))}
     clean = ID_RE.sub(lambda m: " " * len(m.group(0)), text)
@@ -111,7 +112,7 @@ def misattributed_numbers(text: str, facts: list[str]) -> list[tuple[str, str]]:
 def top_similarity(query: str) -> float:
     """問題與所有校務文件段落（版本 A 的段落切塊）的最高餘弦相似度。"""
     idx = retrieval.get_index(retrieval.PRESETS["A"])
-    q = retrieval.embed([query], "bge-m3")[0]
+    q = retrieval.embed([query], retrieval.EMBED_MODEL, kind="query")[0]
     return max(retrieval._dot(q, v) for v in idx.vectors)
 
 

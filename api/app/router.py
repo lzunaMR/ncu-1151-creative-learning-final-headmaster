@@ -35,8 +35,8 @@ LABELS = ("scores", "docs", "cause", "chitchat", "unanswerable", "course", "out_
 OLLAMA_URL = os.environ.get("OLLAMA_URL", "http://127.0.0.1:11434").strip().rstrip("/")
 ROUTER_MODE = os.environ.get("ROUTER_MODE", "rule").strip()
 # 只有 ROUTER_MODE=llm／fields 才用到；實驗中 3B 最好（docs/router-experiments.md）
-ROUTER_MODEL = os.environ.get("ROUTER_MODEL", "qwen2.5:3b").strip()
-CHAT_MODEL = os.environ.get("CHAT_MODEL", "qwen2.5:0.5b").strip()
+ROUTER_MODEL = os.environ.get("ROUTER_MODEL", "gemma2:2b").strip()
+CHAT_MODEL = os.environ.get("CHAT_MODEL", "gemma3:1b").strip()
 # Python 課程資料不是助教提供的資料，預設關閉；ENABLE_COURSE=1 才會分出 course 類
 COURSE_ENABLED = os.environ.get("ENABLE_COURSE", "0").strip() == "1"
 
