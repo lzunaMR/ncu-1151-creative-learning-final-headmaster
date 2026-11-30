@@ -86,6 +86,9 @@ api 與 ui 共用根目錄 `Dockerfile` 建出的同一個映像（`headmaster-a
 | `CHAT_MODEL` | `qwen2.5:0.5b` | 閒聊回覆用的模型 |
 | `ENABLE_COURSE` | `0` | Python 課程彙總資料：`1` 開啟（不是助教提供的資料，預設關閉） |
 | `KNOWLEDGE_GUARD` | `intent,rule,prompt` | 學科知識題（文法、公式、解題方法）的把關方法，`off` 全關；比較見 `docs/knowledge-guard.md` |
+| `ENABLE_REGULATIONS` | `1` | 法規資料：`0` 關閉 |
+| `REGULATION_TRIGGER` | `keyword` | 什麼時候查法規：`keyword`／`similarity`／`either` |
+| `REGULATION_METHOD` | `hybrid` | 法規檢索方法：`hybrid`（向量＋BM25）／`dense`／`hybrid+title`／`dense+title` |
 | `NO_ANSWER_SIM` | `0.40` | 沒有查到成績、且問題和所有校務文件的最高相似度低於此值時，直接回答「不知道」 |
 
 ### 額外資料：Python 課程彙總資料集（預設關閉）
@@ -93,6 +96,15 @@ api 與 ui 共用根目錄 `Dockerfile` 建出的同一個映像（`headmaster-a
 `data/course/python/` 是一門 Python 程式設計課程（48 位學生）的練習題與**彙總統計**，由課程平台管理者授權公開，不含任何個人層級資料，去識別化做法見該資料夾的 README。
 
 規格要求使用助教提供的資料，所以這份資料**預設關閉**，系統只用助教的校務資料回答。要展示時才開啟：`.\demo.ps1 -Course`（macOS／Linux：`./demo.sh A course`），或設定 `ENABLE_COURSE=1`。開啟後，問題提到 Python、練習題、隨堂考、迴圈等詞時才改查這份資料（`api/app/course.py`）；「題目、作業、通過率」這類校務問題也會用的詞，只有在問題沒有年級、班級、段考等校務線索時才算課程問題。
+
+### 法規資料（預設開啟）
+
+`data/regulations/` 收錄 9 部校長常用的全國法規（學習評量、代理教師聘任、教師請假、性別平等工作、學生輔導、校園霸凌、性別平等教育、校園性別事件、兒少權益），由 `scripts/fetch_regulations.py` 從全國法規資料庫抓取。
+
+- **什麼時候查**：問題有法規線索（依法、規定、請假、代理教師、霸凌、通報…）時，才另外查法規，並把條文附加在 sources 後面；校務文件的檢索不受影響。
+- **回答格式**：先放條文原文（以此為準），再放模型的整理（可能有誤）。
+- **沒有收錄的法規**：問到時（例如教師法）直接說沒有收錄。
+- **詳細資料**：做法、評估與已知限制見 `docs/regulations.md`。保留集完整回答正確 8/16，有 2 題說得很肯定但答錯，請以條文原文為準。
 
 ### 找不到資料時誠實回答「不知道」
 
