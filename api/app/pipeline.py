@@ -43,6 +43,7 @@ def _env(name: str, default: str = "") -> str:
 OLLAMA_URL = _env("OLLAMA_URL", "http://127.0.0.1:11434").rstrip("/")
 LOCAL_MODEL = _env("LOCAL_MODEL", "gemma2:2b")  # Google；比較見 docs/model-switch.md
 HISTORY_TURNS = int(_env("HISTORY_TURNS", "6") or 6)  # 送進模型的最近幾輪對話
+MAX_TOKENS = int(_env("MAX_TOKENS", "1024") or 1024)  # 生成長度上限
 
 # session_id → 對話歷史（只存使用者原話與最終回覆）。重啟就會消失
 _history: dict[str, list[dict]] = defaultdict(list)
@@ -107,10 +108,12 @@ def retrieve(message: str, trace: list[TraceStep]) -> list[Source]:
 # ---------------------------------------------------------------- 生成（T14：只走地端）
 
 
-def generate_local(messages: list[dict], model: str | None = None) -> str:
+def generate_local(messages: list[dict], model: str | None = None, temperature: float = 0.3) -> str:
     resp = retrieval.ollama_post(  # 5xx 時重試一次
         f"{OLLAMA_URL}/api/chat",
-        {"model": model or LOCAL_MODEL, "messages": messages, "stream": False, "options": {"temperature": 0.3}},
+        # num_predict：小模型偶爾陷入重複、寫到逾時（系統檢查時一題超過 120 秒），限制最多約一千字
+        {"model": model or LOCAL_MODEL, "messages": messages, "stream": False,
+         "options": {"temperature": temperature, "num_predict": MAX_TOKENS}},
     )
     return resp.json()["message"]["content"]
 
@@ -170,7 +173,18 @@ def tidy(model_text: str) -> str:
     model_text = re.sub(r"\[段落\s*id\s*[:：]\s*([^\]]+)\]", r"[\1]", model_text, flags=re.I)
     model_text = re.sub(r"\s*\[段落\s*id\]", "", model_text, flags=re.I)
     # 上一輪附的 ⚠ 警告會留在對話歷史裡，模型有時照抄，這裡拿掉（本輪的警告由下面的查核重新產生）
-    model_text = "\n".join(l for l in model_text.splitlines() if not l.lstrip().startswith("⚠"))
+    model_text = "\n".join(l for l in model_text.splitlines()
+                           if not l.lstrip().startswith("⚠") and l.strip() != "（含推測，非資料直接證實）")  # 也會重抄標題的括號
+    # 小模型有時同一句重複好幾次（系統檢查：「904 班的英文成績下滑…」連寫三行），重複的行只留第一次
+    seen: set[str] = set()
+    kept = []
+    for line in model_text.splitlines():
+        key = line.strip(" *-•\t")
+        if len(key) >= 8 and key in seen:
+            continue
+        seen.add(key)
+        kept.append(line)
+    model_text = re.sub(r"\n{3,}", "\n\n", "\n".join(kept))
     return model_text.replace("【資料顯示的事實】", "").strip()
 
 
@@ -251,6 +265,17 @@ def compose_answer(analysis: analytics.Analysis, model_text: str, quotes: list[t
     return "\n".join(lines)
 
 
+REFERRAL_NOTE = ("如果這是正在發生、需要立即協助的個案：1953 教育部反霸凌專線、113 保護專線（皆 24 小時），"
+                 "有立即危險請撥 110；學校也要依規定通報。")
+
+
+def with_referral(message: str, route: router.Route | None, answer: str) -> str:
+    """提到霸凌、受傷等危機詞，但問的是學校怎麼處理（沒有分成 crisis）時，照常回答，最後附上求助管道。"""
+    if route is not None and route.label != "crisis" and router.CRISIS_RE.search(message):
+        return answer + "\n\n" + REFERRAL_NOTE
+    return answer
+
+
 def handle(session_id: str, message: str) -> ChatResponse:
     trace: list[TraceStep] = []
     history = _history[session_id]
@@ -328,15 +353,16 @@ def handle(session_id: str, message: str) -> ChatResponse:
     # 誠實回答：沒有查到成績、問題又和所有校務文件都不像時，直接說不知道，不交給模型發揮
     if not analysis.used:
         try:
-            sim = honesty.top_similarity(message)
+            sim, best = honesty.top_match(message)
             if law_sources:
                 sim = max(sim, regulations.top_similarity(message))
         except retrieval.EmbedError:
             sim = None
         if sim is not None and sim < honesty.SIM_THRESHOLD:
-            trace.append(TraceStep(step="honesty", detail=f"與校務文件的最高相似度 {sim:.2f} < {honesty.SIM_THRESHOLD}，資料中沒有相關內容，不生成"))
-            history += [{"role": "user", "content": message}, {"role": "assistant", "content": honesty.unknown_reply()}]
-            return ChatResponse(answer=honesty.unknown_reply(), route="local", guardrail=guardrail, sources=[], trace=trace, recommendations=[])
+            trace.append(TraceStep(step="honesty", detail=f"與校務文件的最高相似度 {sim:.2f} < {honesty.SIM_THRESHOLD}（最接近 {best}），資料中沒有相關內容，不生成"))
+            answer = honesty.unknown_reply(honesty.low_similarity_reason(sim, best))
+            history += [{"role": "user", "content": message}, {"role": "assistant", "content": answer}]
+            return ChatResponse(answer=answer, route="local", guardrail=guardrail, sources=[], trace=trace, recommendations=[])
         if sim is not None:
             trace.append(TraceStep(step="honesty", detail=f"與校務文件的最高相似度 {sim:.2f}，交給模型回答（沒有答案時應回答不知道）"))
 
@@ -344,9 +370,21 @@ def handle(session_id: str, message: str) -> ChatResponse:
     if law_sources:
         quotes = regulations.pick_quotes(message, law_sources, lambda prompt: generate_local([{"role": "user", "content": prompt}]), trace)
         if regulations.rule_question(message, analysis.used):
-            # 問的是規定本身（不是本校發生的事）：只用逐字摘錄的條文回答，不交給模型改寫
-            answer = regulations.quote_answer(quotes, law_sources)
-            trace.append(TraceStep(step="generate", detail="法規題：只用條文原句回答（逐字比對過），不交給模型改寫"))
+            # 問的是規定本身（不是本校發生的事）：條文用逐字摘錄的原句；模型只看這幾句，寫簡答、看法、不確定之處
+            view = None
+            if quotes and regulations.view_enabled():
+                try:
+                    view = regulations.ai_view(message, quotes,
+                                               lambda p: generate_local([{"role": "user", "content": p}], temperature=0))
+                except Exception as e:  # noqa: BLE001  模型失敗時只用原文回答
+                    trace.append(TraceStep(step="generate", detail=f"地端 Ollama {LOCAL_MODEL} 失敗（{type(e).__name__}），只用條文原文回答"))
+            answer = with_referral(message, route, regulations.quote_answer(quotes, law_sources, view))
+            if view:
+                checks = [f"數字不在原句：{'、'.join(view.bad_numbers)}" if view.bad_numbers else "數字都在原句中",
+                          "條文禁止、簡答卻說可以（已附警告）" if view.polarity else "沒有和條文相反的說法"]
+                trace.append(TraceStep(step="generate", detail=f"法規題：條文原句逐字摘錄；{LOCAL_MODEL} 只看這些原句寫簡答、看法、不確定之處（{'；'.join(checks)}）"))
+            else:
+                trace.append(TraceStep(step="generate", detail="法規題：只用條文原句回答（逐字比對過）"))
             history += [{"role": "user", "content": message}, {"role": "assistant", "content": answer}]
             return ChatResponse(answer=answer, route="local", guardrail=guardrail, sources=sources, trace=trace, recommendations=[])
 
@@ -360,8 +398,15 @@ def handle(session_id: str, message: str) -> ChatResponse:
         model_text = knowledge.cut_after_refusal(model_text)
     model_text = check_citations(tidy(model_text), sources, trace)
     model_text = check_numbers(model_text, analysis, sources, message, trace)
+    if honesty.says_unknown(model_text):
+        # 模型說不知道：由程式補上系統實際查過什麼、缺的是哪種資料（不讓模型自己編理由）
+        laws = law_sources if law_question else []
+        names = regulations.collected_names() if regulations.enabled() and analytics.PERMISSION_RE.search(message) else []
+        model_text += "\n\n" + honesty.why_unknown([s.id for s in sources if s.id.startswith("S")], analysis.used,
+                                                  [s.id for s in laws], names)
+        trace.append(TraceStep(step="honesty", detail="回答說不知道，附上系統查過的資料與缺少的資料"))
 
-    answer = compose_answer(analysis, model_text, quotes)
+    answer = with_referral(message, route, compose_answer(analysis, model_text, quotes))
     history += [{"role": "user", "content": message}, {"role": "assistant", "content": answer}]
 
     return ChatResponse(

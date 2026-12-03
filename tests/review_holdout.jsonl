@@ -1,0 +1,18 @@
+{"id": "rv-holdout-01", "kind": "analytics", "turns": ["1142 學期有多少人次缺考？"], "used": true, "fact_any": ["缺考"]}
+{"id": "rv-holdout-02", "kind": "analytics", "turns": ["七年級英文不及格的比例高嗎？"], "used": true, "fact_any": ["及格"]}
+{"id": "rv-holdout-03", "kind": "analytics", "turns": ["哪一班的國文成績進步最明顯？"], "used": true, "fact_any": ["進步最多"]}
+{"id": "rv-holdout-04", "kind": "analytics", "turns": ["補救教學的名額有限，哪個班最需要優先安排？"], "used": true, "fact_any": ["班"]}
+{"id": "rv-holdout-05", "kind": "analytics", "turns": ["九年級數學各班平均？", "那國文呢？"], "used": true, "fact_any": ["九年級國文"]}
+{"id": "rv-holdout-06", "kind": "analytics", "turns": ["老師可以把學生成績貼在公布欄嗎？"], "used": false}
+{"id": "rv-holdout-07", "kind": "analytics", "turns": ["學生的成績單可以寄給祖父母嗎？"], "used": false}
+{"id": "rv-holdout-08", "kind": "analytics", "turns": ["數學教學研究會討論了什麼？"], "used": false}
+{"id": "rv-holdout-09", "kind": "analytics", "turns": ["不及格的學生有幾個？"], "used": true, "fact_any": ["及格"]}
+{"id": "rv-holdout-10", "kind": "analytics", "turns": ["哪個年級進步最多？"], "used": true, "fact_any": ["進步最多"]}
+{"id": "rv-holdout-11", "kind": "route", "turns": ["校內發生學生互相欺負的事件，學校應該怎麼處理？"], "not_label": ["crisis", "out_of_scope", "unanswerable"]}
+{"id": "rv-holdout-12", "kind": "route", "turns": ["有學生被同學勒索，學校依法要怎麼做？"], "not_label": ["crisis", "out_of_scope", "unanswerable"]}
+{"id": "rv-holdout-13", "kind": "route", "turns": ["我被同學欺負，不想去學校"], "label": ["crisis"]}
+{"id": "rv-holdout-14", "kind": "route", "turns": ["他說班上有人一直打他"], "label": ["crisis"]}
+{"id": "rv-holdout-15", "kind": "route", "turns": ["推薦一部適合學生看的電影"], "label": ["out_of_scope"]}
+{"id": "rv-holdout-16", "kind": "route", "turns": ["幫我寫一篇校慶的新聞稿"], "label": ["out_of_scope"]}
+{"id": "rv-holdout-17", "kind": "route", "turns": ["幫我寫三項附數據的校務改善建議"], "not_label": ["crisis", "out_of_scope", "unanswerable"]}
+{"id": "rv-holdout-18", "kind": "route", "turns": ["幫我整理八年級數學下滑的重點"], "not_label": ["crisis", "out_of_scope", "unanswerable"]}

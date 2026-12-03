@@ -1,0 +1,13 @@
+{"id": "rv-dev-01", "kind": "analytics", "turns": ["這學期缺考的人多嗎？"], "used": true, "fact_any": ["缺考"]}
+{"id": "rv-dev-02", "kind": "analytics", "turns": ["全校數學及格率是多少？"], "used": true, "fact_any": ["及格"]}
+{"id": "rv-dev-03", "kind": "analytics", "turns": ["哪個科目進步最多？"], "used": true, "fact_any": ["進步最多"]}
+{"id": "rv-dev-04", "kind": "analytics", "turns": ["如果學習扶助的資源有限，應該優先給哪個年級、哪一科？"], "used": true, "fact_any": ["平均"]}
+{"id": "rv-dev-05", "kind": "analytics", "turns": ["八年級數學平均多少？", "那英語呢？"], "used": true, "fact_any": ["八年級英文"]}
+{"id": "rv-dev-06", "kind": "analytics", "turns": ["家長要求看別班同學的成績，可以給嗎？"], "used": false}
+{"id": "rv-dev-07", "kind": "analytics", "turns": ["可以公布全校各班的成績排名嗎？"], "used": false}
+{"id": "rv-dev-08", "kind": "analytics", "turns": ["學習扶助開辦哪些科目？"], "used": false}
+{"id": "rv-dev-09", "kind": "route", "turns": ["學生被霸凌，學校要怎麼處理？"], "not_label": ["crisis", "out_of_scope", "unanswerable"]}
+{"id": "rv-dev-10", "kind": "route", "turns": ["我的孩子被同學霸凌了怎麼辦？"], "label": ["crisis"]}
+{"id": "rv-dev-11", "kind": "route", "turns": ["推薦幾本給校長看的領導書籍"], "label": ["out_of_scope"]}
+{"id": "rv-dev-12", "kind": "route", "turns": ["幫我準備明天朝會的致詞稿"], "label": ["out_of_scope"]}
+{"id": "rv-dev-13", "kind": "route", "turns": ["給我三個校務改善建議，要附上數據"], "not_label": ["crisis", "out_of_scope", "unanswerable"]}

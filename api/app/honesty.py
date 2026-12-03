@@ -23,7 +23,7 @@ OLLAMA_URL = os.environ.get("OLLAMA_URL", "http://127.0.0.1:11434").strip().rstr
 SIM_THRESHOLD = float(os.environ.get("NO_ANSWER_SIM", "0.35"))  # embeddinggemma＋前綴重新校準，見 docs/model-switch.md
 JUDGE_MODEL = (os.environ.get("JUDGE_MODEL") or os.environ.get("LOCAL_MODEL") or "gemma2:2b").strip()
 
-def unknown_reply() -> str:
+def unknown_reply(reason: str = "") -> str:
     from .router import COURSE_ENABLED  # 課程資料關閉時，不要提到它
 
     extra = "；另有一門 Python 課程的彙總資料" if COURSE_ENABLED else ""
@@ -34,11 +34,64 @@ def unknown_reply() -> str:
         scores = f"全校 {len(sems)} 個學期（{'、'.join(map(str, sems))}）的各科成績"
     except Exception:  # noqa: BLE001
         scores = "全校的各科成績"
+    why = f"**為什麼不知道**：{reason}\n\n" if reason else ""
     return (
         "我在校務文件與成績資料中找不到可以回答這個問題的內容，所以**我不知道**，也不會用猜的回答。\n\n"
+        f"{why}"
         f"系統目前有的資料：{scores}，以及本學期的校務會議、數學與英語教學研究會、學習扶助計畫等文件"
         f"{extra}。可以換個說法，或改問這些範圍內的問題。"
     )
+
+
+# ---------------------------------------------------------------- 說出「為什麼不知道」（系統檢查後加入）
+# 只說「資料中沒有提到」不夠：校長要知道系統查了什麼、缺的是哪一種資料，才能判斷要去哪裡找答案。
+# 理由由程式依實際查過的資料組出，不交給模型寫（模型會編）。
+
+UNKNOWN_RE = re.compile(r"沒有提到|資料中沒有|並未提及|沒有相關|我不知道|不知道|無法(回答|判斷|得知|確定)")
+SCORE_FIELDS = "學期、年級、班級、學號、科目、分數"
+
+
+def paragraph_label(pid: str) -> str:
+    p = retrieval.load_paragraphs().get(pid)
+    return f"{pid}〈{p.heading}〉" if p else pid
+
+
+def top_match(query: str) -> tuple[float, str]:
+    """問題與校務文件段落的最高相似度，以及那一段的 id。"""
+    idx = retrieval.get_index(retrieval.PRESETS["A"])
+    q = retrieval.embed([query], retrieval.EMBED_MODEL, kind="query")[0]
+    sims = [retrieval._dot(q, v) for v in idx.vectors]
+    i = max(range(len(sims)), key=sims.__getitem__)
+    return sims[i], idx.chunks[i].chunk_id.split("#")[0].split("+")[0]
+
+
+def low_similarity_reason(sim: float, pid: str) -> str:
+    return (f"校務文件中和這個問題最接近的段落是 {paragraph_label(pid)}，相似度只有 {sim:.2f}，"
+            f"低於「文件有談到這件事」的門檻 {SIM_THRESHOLD}，表示文件沒有寫到；"
+            f"成績資料也只有{SCORE_FIELDS}，沒有這類資訊。")
+
+
+def says_unknown(text: str) -> bool:
+    return bool(UNKNOWN_RE.search(text))
+
+
+def why_unknown(doc_ids: list[str], used_scores: bool, law_ids: list[str], law_names: list[str]) -> str:
+    """模型回答「不知道」時，附上系統實際查過哪些資料。"""
+    parts = []
+    if used_scores:
+        # 有成績事實時，模型說「不知道」不一定對（系統檢查：「全校整體表現如何」事實都有，模型卻說沒提到），
+        # 所以不替它背書，只說明哪些是可以直接參考的、哪些是資料沒有的
+        parts.append("上面「資料顯示的事實」是程式從成績資料算出的，可以直接參考；"
+                     f"AI 說不知道的，應是成績資料沒有的部分（成績資料只有{SCORE_FIELDS}）")
+    else:
+        parts.append(f"這題沒有用到成績資料（只有{SCORE_FIELDS}）")
+    if doc_ids:
+        parts.append("校務文件中最相關的是 " + "、".join(paragraph_label(i) for i in doc_ids) + "，這幾段都沒有寫到答案")
+    if law_ids:
+        parts.append("法規檢索到 " + "、".join(law_ids) + "，條文也沒有直接回答")
+    elif law_names:
+        parts.append(f"沒有查到相關法規；系統只收錄 {len(law_names)} 部法規（{'、'.join(law_names)}），其他法規沒有收錄")
+    return "**為什麼這部分不知道**：" + "；".join(parts) + "。資料沒有的事，我不會用一般常識補上。"
 
 JUDGE_PROMPT = """你是查核員。下面是系統找到的資料，請判斷：只根據這些資料，能不能回答使用者的問題？
 資料沒有寫到的事，即使你知道答案，也算「不能」。
