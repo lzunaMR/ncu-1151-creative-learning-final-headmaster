@@ -108,12 +108,10 @@ def retrieve(message: str, trace: list[TraceStep]) -> list[Source]:
 
 
 def generate_local(messages: list[dict], model: str | None = None) -> str:
-    resp = httpx.post(
+    resp = retrieval.ollama_post(  # 5xx 時重試一次
         f"{OLLAMA_URL}/api/chat",
-        json={"model": model or LOCAL_MODEL, "messages": messages, "stream": False, "options": {"temperature": 0.3}},
-        timeout=120,
+        {"model": model or LOCAL_MODEL, "messages": messages, "stream": False, "options": {"temperature": 0.3}},
     )
-    resp.raise_for_status()
     return resp.json()["message"]["content"]
 
 
@@ -234,17 +232,10 @@ def check_numbers(model_text: str, analysis: analytics.Analysis, sources: list[S
     return model_text
 
 
-def pick_laws(model_text: str, law_sources: list[Source]) -> list[Source]:
-    """回答裡要放原文的條文：模型引用的條文優先（讓讀者對照模型的說法）；沒有引用就放檢索的前 2 條。
-    只放 1 條時，第 1 名常不是最相關的（開發集「代理教師可以續聘幾次」第 1 名是聘期的第 5-2 條）。"""
-    cited = [s for s in law_sources if f"[{s.id}]" in model_text]
-    return (cited or law_sources[:2])[:2]
-
-
-def compose_answer(analysis: analytics.Analysis, model_text: str, laws: list[Source] | None = None) -> str:
-    """laws：放進回答的法規條文原文。3B 模型讀條文常讀錯（把休假當事假、引用不相關的條文），
-    所以條文原文放進回答、標明以原文為準；模型的整理放在後面並標明可能有誤。"""
-    if not analysis.used and not laws:
+def compose_answer(analysis: analytics.Analysis, model_text: str, quotes: list[tuple[str, str]] | None = None) -> str:
+    """quotes：逐字摘錄的法規條文句子（編號, 原句）。3B 模型讀條文常講錯（65 分說成乙等），
+    所以法規只放原句，模型的文字只用在成績與校務文件的解讀。"""
+    if not analysis.used and not quotes:
         return model_text
     lines = []
     if analysis.used:
@@ -252,12 +243,10 @@ def compose_answer(analysis: analytics.Analysis, model_text: str, laws: list[Sou
         lines += [f"- {f}" for f in analysis.facts] or ["- 查無符合條件的資料"]
         lines += [f"- 註：{n}" for n in analysis.notes]
         lines.append("")
-    if laws:
-        lines += ["【相關法規條文】（全國法規資料庫原文，以此為準）", ""]
-        for law in laws:
-            # 以引用區塊呈現，每一項各占一行（Streamlit 的 Markdown 會把單一換行併成同一段）
-            lines += [f"> **[{law.id}]** " + law.text.replace("\n", "  \n> "), ""]
-    head = "【解讀與建議】（含推測，非資料直接證實）" if analysis.used else "【說明】（模型依條文整理，可能有誤，請以上面的條文原文為準）"
+    if quotes:
+        lines += ["【相關法規條文】（全國法規資料庫原文摘錄，以此為準）", ""]
+        lines += [f"> {regulations.article_label(lid)}：「{sent}」\n" for lid, sent in quotes]
+    head = "【解讀與建議】（含推測，非資料直接證實）" if analysis.used else "【說明】（含推測，法規以上面的原文為準）"
     lines += [head, model_text]
     return "\n".join(lines)
 
@@ -351,6 +340,16 @@ def handle(session_id: str, message: str) -> ChatResponse:
         if sim is not None:
             trace.append(TraceStep(step="honesty", detail=f"與校務文件的最高相似度 {sim:.2f}，交給模型回答（沒有答案時應回答不知道）"))
 
+    quotes: list[tuple[str, str]] = []
+    if law_sources:
+        quotes = regulations.pick_quotes(message, law_sources, lambda prompt: generate_local([{"role": "user", "content": prompt}]), trace)
+        if regulations.rule_question(message, analysis.used):
+            # 問的是規定本身（不是本校發生的事）：只用逐字摘錄的條文回答，不交給模型改寫
+            answer = regulations.quote_answer(quotes, law_sources)
+            trace.append(TraceStep(step="generate", detail="法規題：只用條文原句回答（逐字比對過），不交給模型改寫"))
+            history += [{"role": "user", "content": message}, {"role": "assistant", "content": answer}]
+            return ChatResponse(answer=answer, route="local", guardrail=guardrail, sources=sources, trace=trace, recommendations=[])
+
     messages = build_messages(message, history, analysis, sources)
 
     try:
@@ -362,7 +361,7 @@ def handle(session_id: str, message: str) -> ChatResponse:
     model_text = check_citations(tidy(model_text), sources, trace)
     model_text = check_numbers(model_text, analysis, sources, message, trace)
 
-    answer = compose_answer(analysis, model_text, pick_laws(model_text, law_sources))
+    answer = compose_answer(analysis, model_text, quotes)
     history += [{"role": "user", "content": message}, {"role": "assistant", "content": answer}]
 
     return ChatResponse(
