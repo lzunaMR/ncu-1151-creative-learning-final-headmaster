@@ -420,12 +420,29 @@ def _embed(texts: list[str], model: str, backend: str) -> list[list[float]]:
     if ollama_name is None:
         raise EmbedError(f"{model} 沒有 Ollama 版本，請設 EMBED_BACKEND=st")
     try:
-        resp = httpx.post(f"{OLLAMA_URL}/api/embed", json={"model": ollama_name, "input": texts}, timeout=120)
-        resp.raise_for_status()
+        resp = ollama_post(f"{OLLAMA_URL}/api/embed", {"model": ollama_name, "input": texts})
         vecs = resp.json()["embeddings"]
     except (httpx.HTTPError, KeyError) as e:
         raise EmbedError(f"Ollama 嵌入失敗（{ollama_name}）：{e}") from e
     return [_normalize(v) for v in vecs]
+
+
+def ollama_post(url: str, payload: dict, timeout: float = 120) -> httpx.Response:
+    """呼叫 Ollama；遇到伺服器錯誤（5xx）或連線中斷時等 2 秒重試一次。
+    Ollama 在多個模型輪流載入時，內部的 llama-server 偶爾會重啟，回 500（開發機 728 次請求中 3 次）。"""
+    for attempt in (1, 2):
+        try:
+            resp = httpx.post(url, json=payload, timeout=timeout)
+            if resp.status_code >= 500 and attempt == 1:
+                time.sleep(2)
+                continue
+            resp.raise_for_status()
+            return resp
+        except (httpx.ConnectError, httpx.RemoteProtocolError, httpx.ReadError):
+            if attempt == 2:
+                raise
+            time.sleep(2)
+    raise RuntimeError("unreachable")
 
 
 def _normalize(v: list[float]) -> list[float]:

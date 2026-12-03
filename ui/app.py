@@ -69,8 +69,30 @@ INTRO = INTRO.replace(
 )
 
 
-def render_backend(resp: dict) -> None:
-    """必備區塊二：後台工程驗收區。"""
+# trace 的步驟名稱 → 介面上顯示的中文（和 api/app/pipeline.py 的實際流程一一對應）
+STEP_NAMES = {
+    "router": "判斷問題類型", "knowledge": "學科知識題把關", "guardrail": "護欄判斷", "intent": "判斷要不要查成績",
+    "analytics": "成績分析（pandas）", "analytics_query": "執行成績查詢", "course_query": "查詢課程資料", "retrieve": "檢索校務文件", "regulation": "檢索法規",
+    "regulation_quote": "摘錄法規原文", "honesty": "確認資料裡有沒有答案", "generate": "產生回答",
+    "citation_check": "引用查核", "citation_align": "引用對齊查核", "number_check": "數字查核",
+}
+DISCLAIMER = "⚠️ 以上由 AI 產生，可能有誤，僅供參考。數字以「資料顯示的事實」與統計依據為準，法規以條文原文為準，重要決定請再查證。"
+
+
+def step_name(step: str) -> str:
+    return STEP_NAMES.get(step, step)
+
+
+def render_thinking(trace: list[dict]) -> None:
+    """思考過程：把 trace 依序列成一條路徑，讓使用者看到系統每一步做了什麼。"""
+    names = [step_name(t.get("step", "")) for t in trace]
+    path = list(dict.fromkeys(names))  # 同一步驟出現多次（例如多個查詢）只列一次
+    if path:
+        st.caption("思考過程：" + " → ".join(path))
+
+
+def render_backend(resp: dict, latest: bool = False) -> None:
+    """必備區塊二：後台工程驗收區。latest：最新一則回答，思考步驟預設展開。"""
     sources = resp.get("sources") or []
     with st.expander(f"Sources（{len(sources)}）"):
         if not sources:
@@ -85,11 +107,12 @@ def render_backend(resp: dict) -> None:
         st.json(g)
 
     trace = resp.get("trace") or []
-    with st.expander(f"Agent 思考步驟（{len(trace)}）"):
+    with st.expander(f"Agent 思考步驟（{len(trace)}）", expanded=latest):
         if not trace:
             st.caption("無")
         for i, t in enumerate(trace, 1):
-            st.markdown(f"{i}. **{t.get('step', '')}**：{t.get('detail', '')}")
+            step = t.get("step", "")
+            st.markdown(f"{i}. **{step_name(step)}**（`{step}`）：{t.get('detail', '')}")
 
     route = resp.get("route", "—")
     with st.expander(f"路由：{route}"):
@@ -127,11 +150,16 @@ with st.chat_message("assistant"):
         if cols[i % 2].button(q, key=f"example-{i}", use_container_width=True, disabled=busy):
             st.session_state.pending = q
 
-for m in st.session_state.messages:
+last_ai = max((i for i, m in enumerate(st.session_state.messages) if m.get("resp")), default=-1)
+for i, m in enumerate(st.session_state.messages):
     with st.chat_message(m["role"]):
         st.markdown(m["content"])
         if m.get("resp"):
-            render_backend(m["resp"])
+            st.caption(DISCLAIMER)
+            render_thinking(m["resp"].get("trace") or [])
+            render_backend(m["resp"], latest=(i == last_ai))
+
+st.caption("本系統是 AI 助手，回答可能有誤，僅供參考；請以原始資料、統計依據與法規原文為準。")
 
 typed = st.chat_input("回答完成後才能輸入下一題…" if busy else "輸入訊息…", disabled=busy)
 prompt = typed or st.session_state.pending
@@ -147,7 +175,7 @@ if busy:
     prompt = st.session_state.answering
     with st.chat_message("assistant"):
         # 地端模型在 CPU 上可能要十幾秒，先讓使用者知道系統正在處理
-        with st.spinner("思考中…（判斷問題類型 → 查成績與校務文件 → 地端模型撰寫回答，約需 5～30 秒）"):
+        with st.spinner("思考中…（判斷問題類型 → 護欄 → 查成績、校務文件與法規 → 撰寫回答 → 查核數字與引用，約需 5～30 秒）"):
             try:
                 r = httpx.post(
                     f"{API_URL}/chat",
