@@ -19,6 +19,8 @@ if "session_id" not in st.session_state:
 if "answering" not in st.session_state:
     # 正在回答的問題。回答期間停用輸入框與範例按鈕：Streamlit 收到新輸入會重跑整頁，正在等的回答會被丟掉
     st.session_state.answering = None
+if "reruns" not in st.session_state:
+    st.session_state.reruns = {}  # 「重跑這段查詢」的結果：key = 回答編號-建議編號-第幾段查詢
 busy = st.session_state.answering is not None
 
 INTRO = """你好，我是**校長 AI 決策助手**，可以協助你：
@@ -91,8 +93,35 @@ def render_thinking(trace: list[dict]) -> None:
         st.caption("思考過程：" + " → ".join(path))
 
 
-def render_backend(resp: dict, latest: bool = False) -> None:
-    """必備區塊二：後台工程驗收區。latest：最新一則回答，思考步驟預設展開。"""
+def rerun_evidence(key: str, ev: dict) -> None:
+    """呼叫 /evidence/rerun，對目前的成績資料重新執行查詢；結果存在 session_state，重畫頁面時還在。"""
+    try:
+        r = httpx.post(f"{API_URL}/evidence/rerun", json={"query": ev.get("query", ""), "result": ev.get("result")}, timeout=60)
+        r.raise_for_status()
+        st.session_state.reruns[key] = r.json()
+    except httpx.HTTPError as e:
+        st.session_state.reruns[key] = {"allowed": False, "match": None, "message": f"呼叫 API 失敗：{e}"}
+
+
+def render_rerun(key: str) -> None:
+    out = st.session_state.reruns.get(key)
+    if not out:
+        return
+    if out.get("match"):
+        data = out.get("data") or {}
+        rows = f"，{data['rows']} 筆" if data.get("rows") else ""
+        st.success(f"✓ {out['message']}（重新讀取 {data.get('file', '')}{rows}，{out.get('ms')} ms）")
+    elif out.get("allowed"):
+        st.error(f"✗ {out['message']}")
+        if out.get("result") is not None:
+            st.caption("重跑得到的結果")
+            st.json(out["result"])
+    else:
+        st.warning(out.get("message", "無法重跑"))
+
+
+def render_backend(resp: dict, latest: bool = False, msg_key: str = "") -> None:
+    """必備區塊二：後台工程驗收區。latest：最新一則回答，思考步驟預設展開。msg_key：這則回答的編號（重跑按鈕用）。"""
     sources = resp.get("sources") or []
     with st.expander(f"Sources（{len(sources)}）"):
         if not sources:
@@ -120,12 +149,17 @@ def render_backend(resp: dict, latest: bool = False) -> None:
 
     # 校長組：每項建議的 evidence（查詢與結果）
     recs = resp.get("recommendations") or []
-    with st.expander(f"建議與統計依據（{len(recs)}）"):
+    # 按過重跑的回答保持展開，結果才看得到
+    opened = any(k.startswith(f"{msg_key}-") for k in st.session_state.reruns)
+    with st.expander(f"建議與統計依據（{len(recs)}）", expanded=opened):
         if not recs:
             st.caption("無")
+        else:
+            st.caption("每段查詢都可以按「重跑」：系統會重新讀取成績檔、重新執行查詢，和下面的結果逐字比對（與助教驗收的方式相同）。")
         for i, rec in enumerate(recs, 1):
             st.markdown(f"**建議 {i}：{rec.get('claim', '')}**")
-            for ev in rec.get("evidence") or []:
+            for j, ev in enumerate(rec.get("evidence") or []):
+                key = f"{msg_key}-{i}-{j}"
                 st.caption("查詢")
                 st.code(ev.get("query", ""), language="python")
                 st.caption("結果")
@@ -134,6 +168,9 @@ def render_backend(resp: dict, latest: bool = False) -> None:
                     st.json(result)
                 else:
                     st.code(str(result), language=None)
+                if st.button("▶ 重跑這段查詢", key=f"rerun-{key}", disabled=busy):
+                    rerun_evidence(key, ev)
+                render_rerun(key)
 
     # 教師組的額外欄位
     if resp.get("questions"):
@@ -157,7 +194,7 @@ for i, m in enumerate(st.session_state.messages):
         if m.get("resp"):
             st.caption(DISCLAIMER)
             render_thinking(m["resp"].get("trace") or [])
-            render_backend(m["resp"], latest=(i == last_ai))
+            render_backend(m["resp"], latest=(i == last_ai), msg_key=str(i))
 
 st.caption("本系統是 AI 助手，回答可能有誤，僅供參考；請以原始資料、統計依據與法規原文為準。")
 
