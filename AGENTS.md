@@ -9,6 +9,7 @@
   - `api/app/pipeline.py`：整個回答流程
   - `api/app/router.py`：問題分流與護欄
   - `api/app/analytics.py`：成績分析與 evidence
+  - `api/app/evidence_rerun.py`：介面上「重跑這段查詢」（`POST /evidence/rerun`，只重跑系統產生過的查詢）
   - `api/app/retrieval.py`：校務文件檢索
   - `api/app/honesty.py`：找不到就說不知道、數字查核
   - `api/app/knowledge.py`：學科知識題把關
