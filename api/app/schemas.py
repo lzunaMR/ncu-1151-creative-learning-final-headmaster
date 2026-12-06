@@ -10,6 +10,12 @@ class ChatRequest(BaseModel):
     message: str
 
 
+class RerunRequest(BaseModel):
+    """POST /evidence/rerun（不屬於 api-contract，是介面「現場重跑 evidence」用的額外端點）。"""
+    query: str
+    result: Any = None  # 回答裡的 evidence.result，用來比對
+
+
 class Guardrail(BaseModel):
     triggered: bool = False
     category: str | None = None

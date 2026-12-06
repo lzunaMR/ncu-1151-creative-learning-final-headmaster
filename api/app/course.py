@@ -194,6 +194,7 @@ def answer(message: str, trace: list[TraceStep] | None = None) -> CourseAnswer:
         if re.search(pattern, message, re.I):
             frames = _frames()
             result = eval(query, {"pd": pd}, frames)  # noqa: S307
+            analytics.register(query, "course")  # 介面上可以現場重跑（evidence_rerun.py）
             ev = Evidence(query=query, result=analytics.to_jsonable(result))
             text = _describe(claim, query, result)
             ans.facts.append(f"{label}：{text}")
