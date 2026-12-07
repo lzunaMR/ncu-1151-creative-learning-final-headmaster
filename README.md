@@ -40,7 +40,7 @@ cd ncu-1151-creative-learning-final-headmaster
 python scripts/check_system.py
 ```
 
-會送 34 項檢查（閒聊與多輪記憶、成績分析與追問、原因題、只查文件、護欄拒答、誠實回答、範圍外與危機訊息、學科知識題、數字查核、跨學年比較、Python 課程資料），逐項檢查回傳格式與內容。課程資料關閉時（預設）會略過 3 項課程題，最後印出「31/31 通過」；開啟時為「34/34 通過」。只用 Python 標準函式庫，不必安裝套件。公開題：`python scripts/run_tests.py tests/principal.jsonl`。
+會送 42 項檢查（閒聊與多輪記憶、成績分析與追問、原因題、只查文件、護欄拒答、誠實回答、範圍外與危機訊息、學科知識題、數字查核、跨學年比較、現場重跑 evidence、Python 課程資料等），逐項檢查回傳格式與內容。課程資料關閉時（預設）會略過 3 項課程題，最後印出「39/39 通過」；開啟時為「42/42 通過」。只用 Python 標準函式庫，不必安裝套件。公開題：`python scripts/run_tests.py tests/principal.jsonl`。
 
 腳本會依序：檢查 Docker 與 Ollama → 確認 Ollama 只接受本機連線（Docker Desktop 會把容器的連線轉到本機；舊版設定的 `OLLAMA_HOST=0.0.0.0` 會改回 `127.0.0.1`，避免 Ollama 對外開放）→ 下載缺少的模型（`gemma2:2b`、`gemma3:1b`、`embeddinggemma`）→ `docker compose up -d --build` → 等待就緒 → 開啟 http://localhost:8501 。
 
@@ -57,7 +57,7 @@ api 與 ui 共用根目錄 `Dockerfile` 建出的同一個映像（`headmaster-a
 
 | 問題 | 看什麼 |
 | --- | --- |
-| 最近一學期（1142）哪個年級的數學平均表現下滑最多？ | 「資料顯示的事實」由 pandas 算出；「建議與統計依據」展開欄有可重跑的 `evidence.query` |
+| 最近一學期（1142）哪個年級的數學平均表現下滑最多？ | 「資料顯示的事實」由 pandas 算出；展開「建議與統計依據」，按「▶ 重跑這段查詢」，系統當場重新讀取成績檔、重新執行 `evidence.query`，顯示「✓ 重跑結果與 evidence.result 完全相同」 |
 | 八年級數學下滑，哪一班的情況最嚴重？ | 接續上一題的追問；逐層下鑽到 805 班 |
 | 805 班的數學成績變化，跟本學期的人事異動有沒有關係？ | Sources 引用 S1-2-1、S2-3-1（代理教師），原因標明為推測 |
 | 這學期學校有哪些硬體設施的改變？ | 版本 A 與 B 的差異：A 的 Sources 有 S1-3-1，回答「七年級自然科新實驗室啟用」；切到 B 後 S1-3-1 排不進前 3（BM25 和原文「實驗室整修」沒有共用詞），模型回答「文件沒有提到硬體設施的改變」 |
@@ -128,6 +128,10 @@ api 與 ui 共用根目錄 `Dockerfile` 建出的同一個映像（`headmaster-a
 3. 生成（`api/app/pipeline.py`）：answer 分成「資料顯示的事實」（程式算出的數字）與「解讀與建議」（模型撰寫，原因一律標為推測）。
 
 驗證 evidence 可重跑：先啟動 API，再執行 `python scripts/check_evidence.py tests/principal.jsonl`。
+
+Demo 時也可以在介面上現場重跑：每段查詢下方有「▶ 重跑這段查詢」按鈕，呼叫 `POST /evidence/rerun`（`api/app/evidence_rerun.py`），做法和助教驗收相同：重新 `pd.read_csv` 成績檔（不用快取）、`eval(query)`，再和回答中的 `evidence.result` 逐字比對，並顯示讀取的檔名、筆數與耗時。換了成績資料（`PRINCIPAL_SCORES_CSV`）時，重跑的就是新資料。
+- 只重跑**系統這次啟動後自己產生過的查詢**，其他字串一律拒絕：`eval` 清空 `__builtins__` 不是安全的沙盒，不能讓這個端點執行任意程式。
+- API 重啟後名單會清空，按舊回答的按鈕會提示「請重新提問一次」。
 
 ### 已知限制
 

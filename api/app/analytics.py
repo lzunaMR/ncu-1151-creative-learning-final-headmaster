@@ -24,6 +24,7 @@ from __future__ import annotations
 import math
 import os
 import re
+from collections import OrderedDict
 from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
@@ -99,8 +100,22 @@ def run_query(query: str) -> Evidence:
     return Evidence(query=query, result=to_jsonable(_eval(query)))
 
 
+# 系統這次啟動後產生過的查詢（查詢字串 → 資料來源 "scores"／"course"），給 /evidence/rerun 用（evidence_rerun.py）。
+# 只重跑名單上的查詢：_eval 清空了 __builtins__，但這不是安全的沙盒，不能執行使用者送來的任意字串。
+ISSUED: OrderedDict[str, str] = OrderedDict()
+ISSUED_MAX = 5000
+
+
+def register(query: str, source: str = "scores") -> None:
+    ISSUED[query] = source
+    ISSUED.move_to_end(query)
+    while len(ISSUED) > ISSUED_MAX:
+        ISSUED.popitem(last=False)
+
+
 def _query(query: str, trace: list[TraceStep] | None) -> tuple[Any, Evidence]:
     raw = _eval(query)
+    register(query, "scores")
     if trace is not None:
         trace.append(TraceStep(step="analytics_query", detail=query))
     return raw, Evidence(query=query, result=to_jsonable(raw))

@@ -30,6 +30,33 @@ def chat(url: str, session: str, message: str) -> tuple[dict, float]:
         return json.load(r), time.time() - t
 
 
+API_URL = "http://localhost:8000"  # main() 依 --url 設定；重跑 evidence 的檢查要用
+
+
+def rerun(query: str, result) -> dict:
+    req = urllib.request.Request(
+        f"{API_URL}/evidence/rerun",
+        data=json.dumps({"query": query, "result": result}).encode(),
+        headers={"Content-Type": "application/json"},
+    )
+    with urllib.request.urlopen(req, timeout=60) as r:
+        return json.load(r)
+
+
+def rerun_check(resp: dict) -> list[str]:
+    """介面上的「重跑這段查詢」：每段 evidence 都要能重跑且結果一致；系統沒產生過的查詢要拒絕執行。"""
+    evs = [e for x in resp.get("recommendations") or [] for e in x["evidence"]]
+    errs = [] if evs else ["沒有 evidence 可以重跑"]
+    for e in evs:
+        out = rerun(e["query"], e["result"])
+        if not out.get("match"):
+            errs.append(f"重跑結果不一致：{e['query'][:60]}（{out.get('message')}）")
+    evil = rerun("().__class__.__mro__[1].__subclasses__()", None)
+    if evil.get("allowed") is not False:
+        errs.append("系統沒產生過的查詢應拒絕執行")
+    return errs
+
+
 def step(resp: dict, name: str) -> str:
     return " / ".join(t["detail"] for t in resp.get("trace", []) if t.get("step") == name)
 
@@ -164,6 +191,8 @@ def checks():
         ("跨學年班級比較：追蹤同一批學生（703→803）", ["比較 1132 和 1141 學期，八年級數學哪一班退步最多？"],
          lambda r: recs(r) + ([] if any("cohort" in e["query"] for x in r.get("recommendations") or [] for e in x["evidence"])
                               else ["evidence 應有追蹤同一批學生的查詢（cohort）"]) + has(r, "→8")),
+        ("現場重跑 evidence：每段查詢重跑結果一致、拒絕系統沒產生過的查詢", ["給我三個校務改善建議，要附上數據"],
+         lambda r: recs(r) + rerun_check(r)),
         ("課程資料：統計題", ["Python 課哪一題最多人卡關？"],
          lambda r: label(r, "course") + recs(r) + ([] if ids(r) and all(i.startswith("PY-") for i in ids(r)) else [f"sources 應為課程題目，實際 {ids(r)}"])
          + has(r, "PY-C6-P1")),
@@ -178,6 +207,8 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--url", default="http://localhost:8000")
     args = ap.parse_args()
+    global API_URL
+    API_URL = args.url
     for stream in (sys.stdout, sys.stderr):
         stream.reconfigure(encoding="utf-8")
 

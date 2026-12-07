@@ -1,8 +1,8 @@
 from fastapi import FastAPI
 
-from . import analytics, ollama_check, pipeline, regulations, retrieval, router
+from . import analytics, evidence_rerun, ollama_check, pipeline, regulations, retrieval, router
 from .pipeline import handle
-from .schemas import ChatRequest, ChatResponse
+from .schemas import ChatRequest, ChatResponse, RerunRequest
 
 app = FastAPI()
 
@@ -37,3 +37,10 @@ def health():
 @app.post("/chat", response_model=ChatResponse)
 def chat(req: ChatRequest) -> ChatResponse:
     return handle(req.session_id, req.message)
+
+
+@app.post("/evidence/rerun")
+def evidence_rerun_endpoint(req: RerunRequest) -> dict:
+    """介面上的「重跑」按鈕：對目前的成績資料重新執行 evidence.query，和 evidence.result 比對。
+    只接受這次啟動後系統產生過的查詢，見 evidence_rerun.py。"""
+    return evidence_rerun.rerun(req.query, req.result)
