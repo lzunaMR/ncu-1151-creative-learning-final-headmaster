@@ -40,15 +40,18 @@ def generate(prompt: str) -> str:
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--holdout", action="store_true")
+    ap.add_argument("--final", action="store_true", help="全新的保留集 tests/regulation_final_holdout.jsonl（關鍵句寫在題目裡）")
     ap.add_argument("--methods", nargs="*", default=["llm", "embed", "llm+embed", "embed2", "llm+embed2"])
     args = ap.parse_args()
     for stream in (sys.stdout, sys.stderr):
         stream.reconfigure(encoding="utf-8")
     keys = json.load(open(ROOT / "tests" / "regulation_quote_keys.json", encoding="utf-8"))
-    name = "regulation_holdout.jsonl" if args.holdout else "regulation_eval.jsonl"
+    name = "regulation_final_holdout.jsonl" if args.final else ("regulation_holdout.jsonl" if args.holdout else "regulation_eval.jsonl")
     cases = [json.loads(l) for l in open(ROOT / "tests" / name, encoding="utf-8") if l.strip()]
     cases = [c for c in cases if c["label"] == "regulation"]
-    print(f"{'保留集' if args.holdout else '開發集'} {len(cases)} 題（模型 {MODEL}）\n")
+    if args.final:
+        keys = {c["id"]: c["quote_key"] for c in cases}
+    print(f"{'保留集' if args.holdout or args.final else '開發集'} {len(cases)} 題（模型 {MODEL}）\n")
     laws_of = {}
     for c in cases:
         laws_of[c["id"]] = [regulations.Source(id=a.id, text=f"{a.title}：{a.body}") for a, _ in regulations.search(c["question"], 3)]

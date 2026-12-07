@@ -1,0 +1,10 @@
+{"id": "regfinal-01", "label": "regulation", "question": "父母過世，老師可以請幾天喪假？", "articles": ["R-LEAVE-3"], "quote_key": "給喪假十五日", "answer_any": ["十五", "15"]}
+{"id": "regfinal-02", "label": "regulation", "question": "太太生小孩，老師可以請幾天陪產假？", "articles": ["R-LEAVE-3"], "quote_key": "給陪產檢及陪產假十四日", "answer_any": ["十四", "14"]}
+{"id": "regfinal-03", "label": "regulation", "question": "一所有 30 班的國民小學，要設幾位專任輔導教師？", "articles": ["R-GUID-10"], "quote_key": "二十一班以上者，每二十班增置一人", "answer_any": ["2 位", "二位", "兩位", "2位", "2 名", "二名", "兩名", "2人", "2 人"]}
+{"id": "regfinal-04", "label": "regulation", "question": "學生學期成績 72 分是什麼等第？", "articles": ["R-EVAL-10"], "quote_key": "乙等：七十分以上未滿八十分", "answer_any": ["乙"]}
+{"id": "regfinal-05", "label": "regulation", "question": "學生領域成績 95 分，是優等嗎？", "articles": ["R-EVAL-10"], "quote_key": "優等：九十分以上", "answer_any": ["優", "是"]}
+{"id": "regfinal-06", "label": "regulation", "question": "教育人員知道兒童遭受傷害，要在幾小時內通報？", "articles": ["R-CHILD-53"], "quote_key": "至遲不得超過二十四小時", "answer_any": ["二十四", "24"]}
+{"id": "regfinal-07", "label": "regulation", "question": "妻子懷孕期間，受僱者可以請幾天產檢假？", "articles": ["R-GEW-15"], "quote_key": "雇主應給予產檢假七日", "answer_any": ["七", "7"]}
+{"id": "regfinal-08", "label": "regulation", "question": "老師懷孕二十週以上流產，可以請幾天流產假？", "articles": ["R-LEAVE-3"], "quote_key": "給流產假四十二日", "answer_any": ["四十二", "42"]}
+{"id": "regfinal-09", "label": "regulation", "question": "校園霸凌防制諮詢委員會由誰擔任召集人？", "articles": ["R-BULLY-6"], "quote_key": "機關首長或副首長為召集人", "answer_any": ["首長"]}
+{"id": "regfinal-10", "label": "regulation", "question": "育嬰留職停薪期間，保險費要怎麼處理？", "articles": ["R-GEW-16"], "quote_key": "原由雇主負擔之保險費，免予繳納", "answer_any": ["免", "遞延"]}
