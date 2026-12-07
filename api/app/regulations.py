@@ -30,6 +30,10 @@ LAW_RE = re.compile(
     r"|通報|請假|事假|病假|婚假|產假|娩假|喪假|陪產|育嬰|留職停薪|代理教師|代課|聘任|續聘|甄選|教評會|教師評審"
     r"|霸凌|性別事件|性平|性騷擾|性侵|輔導教師|三級輔導|發展性輔導|介入性輔導|處遇性輔導"
     r"|等第|畢業|修業證明|補行評量|定期評量|平時評量|評量方式|兒少保護|虐待|保密"
+    # 2026-12 新收錄的個資法、教育基本法、國民教育法；只用開發集 tests/regulation_new_dev.jsonl 出現的說法
+    r"|個資|個人資料|隱私|蒐集|病歷|健康檢查|外洩|洩漏|體罰|身體自主|人格發展|校長.{0,6}(任期|一任|連任|遴選|不適任)|校務會議.{0,6}(召集|成員|組成)"
+    # 試用時發現的倫理題（不是保留集的題目）：成績能不能給別人看、能不能公布
+    r"|(公布|公開|張貼).{0,10}(成績|排名)|(成績|排名).{0,6}(公布|公開|張貼)|(別班|別人|他人|其他學生|其他家長).{0,6}(成績|資料)"
 )
 
 
@@ -218,7 +222,7 @@ SENT_SPLIT_RE = re.compile(r"(?<=[。；])|\n")
 
 
 def quote_method() -> str:
-    return os.environ.get("REGULATION_QUOTE", "embed2").strip()  # 依 scripts/eval_reg_quote.py 選定
+    return os.environ.get("REGULATION_QUOTE", "item2").strip()  # 依 scripts/eval_reg_quote.py 選定（item2 與 embed2 同分，引用較短）
 
 
 def _norm(s: str) -> str:
@@ -228,17 +232,33 @@ def _norm(s: str) -> str:
 LIST_ITEM_RE = re.compile(r"^([一二三四五六七八九十]+、|（[一二三四五六七八九十]+）)")
 
 
-def sentences(law: Source) -> list[str]:
+SUB_ITEM_RE = re.compile(r"^（[一二三四五六七八九十]+）")
+
+
+def sentences(law: Source, items: bool = False) -> list[str]:
     """把條文切成句子。以「：」結尾的句子（例如「其等第與分數之轉換如下：」）和後面的列表項目合成一段，
-    否則只會摘到「如下：」，答案卻在列表裡（開發集「65 分是什麼等第」）。"""
+    否則只會摘到「如下：」，答案卻在列表裡（開發集「65 分是什麼等第」）。
+    items=True：列表不整段合併，改成「引言＋單一項目」各自一段（教師請假規則第 3 條整段太長，
+    問事假卻摘出婚假、娩假的全部規定，系統檢查時發現）。"""
     body = law.text.split("：", 1)[1] if "：" in law.text else law.text
     out: list[str] = []
+    lead = ""  # 目前列表的引言（「…如下：」）
     for line in body.split("\n"):
         line = line.strip()
-        if out and LIST_ITEM_RE.match(line) and (out[-1].endswith("：") or "\n" in out[-1]):
+        if items and lead and LIST_ITEM_RE.match(line):
+            if SUB_ITEM_RE.match(line) and out and out[-1].startswith(lead):
+                out[-1] += "\n" + line  # （一）（二）這類子項目接在所屬的項目後面
+            else:
+                out.append(lead + "\n" + line)
+            continue
+        if not items and out and LIST_ITEM_RE.match(line) and (out[-1].endswith("：") or "\n" in out[-1]):
             out[-1] += "\n" + line  # 接在「如下：」或同一個列表的前一項後面
             continue
-        out += [x.strip() for x in re.split(r"(?<=[。；])", line) if len(x.strip()) >= 6]
+        parts = [x.strip() for x in re.split(r"(?<=[。；])", line) if len(x.strip()) >= 6]
+        lead = parts[-1] if parts and parts[-1].endswith("：") else ""
+        if items and lead:
+            parts = parts[:-1]  # 引言只跟著項目出現，不單獨成句
+        out += parts
     return out
 
 
@@ -262,9 +282,10 @@ def quote_by_llm(message: str, laws: list[Source], generate_fn) -> tuple[list[tu
     return out[:2], given
 
 
-def quote_by_embedding(message: str, laws: list[Source], k: int = 1, hybrid: bool = False) -> list[tuple[str, str]]:
-    """向量相似度排序條文的句子；hybrid 時再加上 BM25（字元二元組），以 RRF 合併。"""
-    cands = [(s.id, sent) for s in laws for sent in sentences(s)]
+def quote_by_embedding(message: str, laws: list[Source], k: int = 1, hybrid: bool = False,
+                       items: bool = False) -> list[tuple[str, str]]:
+    """向量相似度排序條文的句子；hybrid 時再加上 BM25（字元二元組），以 RRF 合併。items：列表逐項切開。"""
+    cands = [(s.id, sent) for s in laws for sent in sentences(s, items)]
     if not cands:
         return []
     query = expand(message)
@@ -289,9 +310,10 @@ def pick_quotes(message: str, laws: list[Source], generate_fn, trace: list[Trace
                                    + (f"（{', '.join(i for i, _ in quotes)}）" if quotes else "")))
         except Exception as e:  # noqa: BLE001
             trace.append(TraceStep(step="regulation_quote", detail=f"模型摘錄失敗（{type(e).__name__}）"))
-    if not quotes and ("embed" in how or "hybrid" in how):
+    if not quotes and ("embed" in how or "hybrid" in how or "item" in how):
         try:
-            quotes = quote_by_embedding(message, laws, k=2 if how.endswith("2") else 1, hybrid="hybrid" in how)
+            quotes = quote_by_embedding(message, laws, k=2 if how.endswith("2") else 1, hybrid="hybrid" in how,
+                                        items="item" in how)
             trace.append(TraceStep(step="regulation_quote", detail=f"改用向量相似度挑出最相關的句子（{', '.join(i for i, _ in quotes)}）"))
         except retrieval.EmbedError as e:
             trace.append(TraceStep(step="regulation_quote", detail=f"向量挑句失敗：{e}"))
@@ -306,20 +328,122 @@ def article_label(law_id: str) -> str:
     return f"《{a.law}》第 {no} 條"
 
 
-def quote_answer(quotes: list[tuple[str, str]], laws: list[Source]) -> str:
-    """對話式的法規回答：只用逐字摘錄的條文句子，不加入模型的改寫。"""
+# ---------------------------------------------------------------- AI 的簡答與看法（系統檢查後加入）
+# 只有原文的回答不像助手：校長要的是「所以答案是什麼、我該注意什麼、哪裡還不確定」。
+# 做法：模型只看摘錄出的條文原句（不是整條），寫三行：簡答、看法、不確定；
+# 原文照樣附上、標明以原文為準；模型寫的數字不在原句裡就附警告。評估見 scripts/eval_reg_answer.py。
+
+VIEW_PROMPT = """你是國中校長的 AI 助手。下面是和問題有關的法規條文原文，請只根據這些原文回答。
+用繁體中文，依照下面三行的格式輸出，不要輸出其他內容：
+簡答：用一句話直接回答問題；原文寫了次數、天數、期限、等第、條件時，要照原文寫出來。
+條文常對不同對象有不同規定（例如國小和國中、不同班級數），要選和問題相同對象的那一項；需要計算時寫出算法。
+看法：用一到兩句話，說明校長在實務上可以注意或安排什麼（這是你的建議）。
+不確定：原文沒有寫到、或要看個案才能判斷的地方；都有寫到就寫「無」。
+
+條文原文：
+{quotes}
+
+問題：{q}
+"""
+VIEW_FIELDS = ("簡答", "看法", "不確定")
+
+
+def view_enabled() -> bool:
+    """REGULATION_VIEW=0：法規題只顯示條文原文，不附 AI 的簡答與看法（簡答約五分之一會講錯，見 docs/system-review.md）。"""
+    return os.environ.get("REGULATION_VIEW", "1").strip() == "1"
+
+
+@dataclass
+class View:
+    answer: str
+    opinion: str
+    unsure: str
+    bad_numbers: list[str]
+    polarity: bool = False  # 條文有禁止規定，簡答卻說可以
+
+
+CN_DIGIT = {"零": 0, "〇": 0, "一": 1, "二": 2, "兩": 2, "三": 3, "四": 4, "五": 5, "六": 6, "七": 7, "八": 8, "九": 9}
+CN_NUM_RE = re.compile(r"[零〇一二兩三四五六七八九十百]+")
+
+
+def _cn_to_int(s: str) -> int | None:
+    total, cur = 0, 0
+    for ch in s:
+        if ch in CN_DIGIT:
+            cur = CN_DIGIT[ch]
+        elif ch == "十":
+            total += (cur or 1) * 10
+            cur = 0
+        elif ch == "百":
+            total += (cur or 1) * 100
+            cur = 0
+    return total + cur
+
+
+def numbers_in(text: str) -> set[int]:
+    """阿拉伯數字與中文數字（「七十二」「二十四」）都換成整數。"""
+    out = {int(n) for n in re.findall(r"\d+", text)}
+    out |= {v for m in CN_NUM_RE.findall(text) if (v := _cn_to_int(m)) is not None}
+    return out
+
+
+def ai_view(message: str, quotes: list[tuple[str, str]], generate_fn) -> View | None:
+    """請模型依摘錄的原句寫簡答、看法、不確定之處；格式不對就回傳 None（改用只有原文的回答）。"""
+    text = "\n".join(f"{article_label(lid)}：{sent}" for lid, sent in quotes)
+    out = generate_fn(VIEW_PROMPT.format(quotes=text, q=message.strip()))
+    got: dict[str, str] = {}
+    for line in out.splitlines():
+        m = re.match(r"^\W*(簡答|看法|不確定)\W*[:：]\s*(.+)$", line.strip())
+        if m and m.group(1) not in got:
+            got[m.group(1)] = m.group(2).strip(" *")
+    if not got.get("簡答"):
+        return None
+    allowed = numbers_in(text) | numbers_in(message) | {0, 1}
+    ai_text = got.get("簡答", "") + got.get("看法", "")
+    bad = sorted(n for n in numbers_in(ai_text) if n not in allowed)
+    unsure = got.get("不確定", "")
+    if re.fullmatch(r"[「」\s]*無[。.\s]*", unsure):
+        unsure = ""
+    # 條文有禁止規定、簡答卻說可以：保留集「學校可以另組調查小組嗎」實際發生（原文是不得另設）。
+    # 看過保留集結果後才加的通用保護，見 docs/system-review.md
+    forbids = bool(FORBID_RE.search(text))
+    allows = bool(ALLOW_RE.search(got["簡答"])) and not FORBID_RE.search(got["簡答"])
+    return View(got["簡答"], got.get("看法", ""), unsure, [str(n) for n in bad], forbids and allows)
+
+
+FORBID_RE = re.compile(r"不得|不可|禁止|不予|不應|不能")
+ALLOW_RE = re.compile(r"可以|得以|能夠|允許|是可以")
+
+
+APPLY_NOTE = "條文怎麼套用到個別的人或事件，需要由學校相關委員會或主管機關依程序認定。"
+
+
+def quote_answer(quotes: list[tuple[str, str]], laws: list[Source], view: View | None = None) -> str:
+    """對話式的法規回答：AI 的簡答 → 條文原句（逐字摘錄）→ AI 的看法 → 還不確定的地方。
+    view 為 None（模型失敗或格式不對）時，只用原文回答。"""
     if not quotes:
         top = laws[0]
         return ("我找到幾條可能相關的法規，但沒辦法確定哪一句直接回答您的問題，所以不幫您下結論。"
+                "原因是：條文裡找不到和問題夠接近的句子，硬要回答很可能答錯。"
                 f"最相關的是{article_label(top.id)}，原文如下：\n\n> " + top.text.split("：", 1)[-1].replace("\n", "  \n> ")
                 + "\n\n其他條文請展開下方的 Sources 查看。")
-    lines = []
+    lines = [f"**簡單說**：{view.answer}"] if view else []
     for i, (lid, sent) in enumerate(quotes):
         lead = "根據" if i == 0 else "另外，"
         quoted = sent.replace("\n", "  \n> ")  # 列表的每一行都要在引用區塊裡
-        lines.append(f"{lead}{article_label(lid)}，規定是這樣寫的：\n\n> 「{quoted}」")
-    lines.append("以上是條文的原文摘錄，完整條文可以展開下方的 Sources 查看。"
-                 "條文怎麼套用到個別的人或事件，需要由學校相關委員會或主管機關依程序認定。")
+        lines.append(f"{lead}{article_label(lid)}，條文原文是：\n\n> 「{quoted}」")
+    if view and view.opinion:
+        lines.append(f"**我的看法**（AI 的建議，僅供參考）：{view.opinion}")
+    unsure = (view.unsure + ("" if view.unsure.endswith("。") else "。")) if view and view.unsure else ""
+    lines.append(f"**還不確定的地方**：{unsure}{APPLY_NOTE}")
+    if view and view.bad_numbers:
+        lines.append(f"⚠ 上面 AI 寫的數字 {'、'.join(view.bad_numbers)} 不在引用的條文裡，可能是模型自己推算或寫錯的，請以條文原文為準。")
+    if view and view.polarity:
+        lines.append("⚠ 引用的條文有「不得」「禁止」這類規定，AI 的簡答卻寫「可以」，兩者可能相反，請特別核對條文原文。")
+    if view:
+        lines.append("（「簡單說」與「我的看法」是 AI 依上面的條文整理的，可能有誤；以條文原文為準，完整條文在下方的 Sources。）")
+    else:
+        lines.append("以上是條文的原文摘錄，完整條文可以展開下方的 Sources 查看。")
     return "\n\n".join(lines)
 
 

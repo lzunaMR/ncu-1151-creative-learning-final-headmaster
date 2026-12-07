@@ -3,6 +3,7 @@
 用法：
     python scripts/fetch_regulations.py            # 重新抓取全部（需要網路）
     python scripts/fetch_regulations.py --check    # 只比對線上的修正日期，看有沒有新版本
+    python scripts/fetch_regulations.py --only PDPA EDUB NATED   # 只抓指定的法規
 
 法律、命令依著作權法第 9 條不受著作權保護，可以直接收錄。
 每條條文是一個段落，段落 id 為「R-代碼-條號」（例如 R-EVAL-5、第 5-1 條為 R-EVAL-5-1），
@@ -32,6 +33,10 @@ LAWS = [
     ("GEEA", "H0080067", "學生安全與輔導"),
     ("GEINC", "H0080069", "學生安全與輔導"),
     ("CHILD", "D0050001", "學生安全與輔導"),
+    # 校長會遇到的倫理與權益問題（成績與個資、體罰、學校權責）；2026-12 新增
+    ("PDPA", "I0050021", "個資與權益"),
+    ("EDUB", "H0020045", "個資與權益"),
+    ("NATED", "H0070001", "學校權責"),
 ]
 
 
@@ -89,11 +94,14 @@ def to_markdown(code: str, pcode: str, category: str, law: dict) -> str:
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--check", action="store_true")
+    ap.add_argument("--only", nargs="*", help="只處理這些代碼（例如 --only PDPA EDUB），其他法規的檔案不動")
     args = ap.parse_args()
     for stream in (sys.stdout, sys.stderr):
         stream.reconfigure(encoding="utf-8")
     OUT.mkdir(parents=True, exist_ok=True)
     for code, pcode, category in LAWS:
+        if args.only and code not in args.only:
+            continue
         law = parse(fetch(pcode))
         path = OUT / f"{code}-{law['name']}.md"
         if law["abolished"]:

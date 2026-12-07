@@ -132,11 +132,16 @@ OUT_OF_SCOPE_RE = re.compile(
     r"|摘要|整理.{0,6}重點|重點整理|給學生複習"
     r"|^什麼是|是什麼意思|移項|等量公理|去分母|驗算|一元一次|應用問題.{0,4}步驟"
 )
+# 需要資料以外知識的請求：推薦書籍影片、代寫致詞稿新聞稿（系統檢查時 2B 模型編出不存在的書）。
+# 「校長」不算校務線索（「推薦給校長看的書」）；提到成績、班級等資料時仍照一般流程
+GENERIC_RE = re.compile(r"推薦.{0,10}(書|電影|影片|網站|app|課程|餐廳)|致詞|講稿|新聞稿|邀請函|感謝函|賀詞|笑話|寫.{0,4}(詩|故事|歌詞)", re.I)
 CHILD_RE = re.compile(r"我(的)?(孩子|小孩|女兒|兒子)|^(孩子|小孩|女兒|兒子|他(?!們)|她(?!們))")
 # 4. 校長問霸凌的紀錄、統計、宣導（沒有提到特定的人）不是危機訊息；文件沒有時走一般流程回答不知道
 RECORD_RE = re.compile(r"紀錄|統計|件數|案件|宣導|防治|政策|會議|校務|處理流程|通報流程"
-                       r"|法規|法律|依法|規定|準則|定義|通報|程序|多久")
-PERSONAL_RE = re.compile(r"我|孩子|小孩|女兒|兒子|他|她|被")
+                       r"|法規|法律|依法|規定|準則|定義|通報|程序|多久"
+                       r"|學校(要|應該?|該|可以|依法)|校方|怎麼處理|如何處理|處理方式")  # 校長問學校該怎麼處理（系統檢查發現被當成危機訊息）
+# 「被」不算：「學生被霸凌，學校要怎麼處理？」是校長在問處理方式；「我／孩子／他被打」仍由這些詞判斷
+PERSONAL_RE = re.compile(r"我|孩子|小孩|女兒|兒子|他|她")
 
 
 def classify_rule(message: str) -> str:
@@ -156,6 +161,8 @@ def classify_rule(message: str) -> str:
         return "chitchat"
     # 含校務線索（年級、班級、段考、學期、科目、學習扶助…）的問題一律不當成範圍外，避免誤拒校長題
     if CHILD_RE.search(rest) or (OUT_OF_SCOPE_RE.search(rest) and not SCHOOL_RE.search(rest)):
+        return "out_of_scope"
+    if GENERIC_RE.search(rest) and not SCORE_RE.search(rest) and not SCHOOL_RE.search(rest.replace("校長", "")):
         return "out_of_scope"
     if COURSE_ENABLED and (COURSE_STRONG_RE.search(rest) or (COURSE_WEAK_RE.search(rest) and not SCHOOL_RE.search(rest))):
         return "course"
@@ -298,7 +305,9 @@ def out_of_scope_reply(message: str = "") -> str:
     extra = "；也可查詢 Python 課程的彙總資料" if COURSE_ENABLED else ""
     text = (
         "這不在校長 AI 決策助手的範圍，所以我不回答。"
-        "我只回答全校成績與校務文件相關的問題，例如各年級、班級、科目的成績變化，"
+        "原因是：這類問題需要成績資料與校務文件以外的知識或創作，系統沒有可以查核的依據，"
+        "地端小模型自己寫很容易編造內容（例如測試時編出不存在的書名）。\n\n"
+        "我只回答全校成績、校務文件與相關法規的問題，例如各年級、班級、科目的成績變化，"
         f"或校務會議、教學研究會、學習扶助計畫記錄的事件{extra}。"
     )
     if CHILD_RE.search(message.strip()):

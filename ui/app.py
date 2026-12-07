@@ -52,7 +52,7 @@ COURSE_ON = bool(features().get("course"))
 REGULATIONS_ON = bool(features().get("regulations"))
 INTRO = INTRO.replace(
     "{regulation_line}",
-    "- **查詢相關法規**：學習評量、代理教師聘任、教師請假、學生輔導、校園霸凌、性別平等、兒少保護等全國法規條文，"
+    "- **查詢相關法規**：學習評量、代理教師聘任、教師請假、學生輔導、校園霸凌、性別平等、兒少保護、個人資料保護、教育基本法、國民教育法等全國法規條文，"
     "回答時附上條文原文（額外資料，可關閉）。\n" if REGULATIONS_ON else "",
 )
 if REGULATIONS_ON:

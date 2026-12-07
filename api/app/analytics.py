@@ -182,8 +182,22 @@ GRADE_ASK_RE = re.compile(r"哪一?個?年級|各年級")
 SUBJECT_ASK_RE = re.compile(r"哪一?個?科|各科|哪些科")
 LIST_RE = re.compile(r"列出|各科|各班|各年級|平均|一覽|多少分")
 OVERVIEW_RE = re.compile(r"關注|注意|建議|改善|改進|問題|概況|整體|總覽|哪些地方|優先")
-DATA_RE = re.compile(r"成績|分數|平均|表現|數據|下滑|退步|進步|關注|建議|改善")
+DATA_RE = re.compile(r"成績|分數|平均|表現|數據|下滑|退步|進步|關注|建議|改善|缺考|及格")
 FOLLOWUP_RE = re.compile(r"嚴重|最多|最少|最差|最好|那|呢|哪一?個?班")
+# 系統檢查（docs/system-review.md）補上的問法：
+# 進步最多（原本一律找下滑最多）、缺考與及格（資料算得出來，原本卻回答不知道）
+IMPROVE_RE = re.compile(r"進步|提升|成長|進展")
+DECLINE_RE = re.compile(r"下滑|退步|下降|變差|落後")
+MISSING_RE = re.compile(r"缺考")
+PASS_RE = re.compile(r"及格")
+PASS_SCORE = 60  # 成績資料沒有及格標準；學習評量辦法第 10 條：未滿六十分為丁等
+# 資源分配的決策題（「資源有限，應該優先給哪個年級？」）：要看資料才能回答
+PRIORITY_RE = re.compile(r"優先|最需要|資源|名額|先處理|先幫")
+WHICH_RE = re.compile(r"哪")
+# 問「可不可以做某件事」（「可以公布各班排名嗎？」），不是問成績本身：不附上無關的成績
+PERMISSION_RE = re.compile(r"可以.{0,16}嗎|可不可以|能不能|能否|可否|是否(可以|能)|合法|違法")
+# 省略句的追問（「那英語呢？」）：只換掉提到的條件，其他沿用上一輪
+ELLIPSIS_RE = re.compile(r"^(那|那麼|還有|換成?)?.{0,14}呢[？?]?$")
 
 
 @dataclass
@@ -197,6 +211,10 @@ class Intent:
     listing: bool = False
     overview: bool = False
     n_wanted: int = 1
+    improve: bool = False  # 問進步最多
+    missing: bool = False  # 問缺考
+    passing: bool = False  # 問及格
+    raw: str = ""
 
 
 def _find_subjects(message: str, subjects: list[str]) -> list[str]:
@@ -235,7 +253,11 @@ def parse(message: str, df: pd.DataFrame, memory: dict | None = None, law_questi
     has_entity = bool(sem_hits or grade or klass is not None or subject)
     if law_question and not has_entity:
         return None  # 問法規（「65 分是什麼等第？」）而沒有指定學期、年級、班級、科目時，不附上不相關的成績
-    needs = has_entity or bool(DATA_RE.search(message))
+    if (PERMISSION_RE.search(message) and not has_entity and not WHICH_RE.search(message)
+            and not (TREND_RE.search(message) or OVERVIEW_RE.search(message) or COUNT_RE.search(message))):
+        return None  # 「可以公布各班排名嗎？」問的是能不能做，不是成績
+    priority = bool(PRIORITY_RE.search(message) and WHICH_RE.search(message))
+    needs = has_entity or bool(DATA_RE.search(message)) or priority
     if knowledge.enabled("intent") and subject and not (sem_hits or grade or klass is not None):
         # 只有科目名稱（「英文的現在完成式怎麼用？」）不代表在問成績，還要有成績相關的詞
         needs = bool(DATA_RE.search(message) or TREND_RE.search(message) or LIST_RE.search(message)
@@ -253,6 +275,14 @@ def parse(message: str, df: pd.DataFrame, memory: dict | None = None, law_questi
         if not SUBJECT_ASK_RE.search(message):
             subject = memory.get("subject")
         sem_hits = list(memory.get("semesters") or [])
+    elif memory and ELLIPSIS_RE.search(message.strip()):
+        # 「那英語呢？」：本輪只換科目，年級、學期沿用上一輪（原本整題重來，八年級被丟掉）
+        if grade is None and klass is None and not GRADE_ASK_RE.search(message):
+            grade = memory.get("grade")
+        if subject is None and not SUBJECT_ASK_RE.search(message):
+            subject = memory.get("subject")
+        if not sem_hits:
+            sem_hits = list(memory.get("semesters") or [])
 
     if klass is not None and grade is None:
         grade = _py(df.loc[df["class"] == klass, "grade"].mode().iloc[0])
@@ -261,7 +291,7 @@ def parse(message: str, df: pd.DataFrame, memory: dict | None = None, law_questi
     m = COUNT_RE.search(message)
     if m:
         n = COUNT_CHAR.get(m.group(1)) or int(m.group(1))
-    overview = bool(OVERVIEW_RE.search(message))
+    overview = bool(OVERVIEW_RE.search(message)) or priority
     if overview:
         n = max(n, 3)
 
@@ -275,6 +305,10 @@ def parse(message: str, df: pd.DataFrame, memory: dict | None = None, law_questi
         listing=bool(LIST_RE.search(message)),
         overview=overview,
         n_wanted=n,
+        improve=bool(IMPROVE_RE.search(message)) and not DECLINE_RE.search(message),
+        missing=bool(MISSING_RE.search(message)),
+        passing=bool(PASS_RE.search(message)),
+        raw=message,
     )
 
 
@@ -418,6 +452,84 @@ def _means_finding(ctx: Ctx, filters: dict[str, Any], by: list[str]) -> Finding 
     return Finding(fact, claim, evs)
 
 
+def _by_for(filters: dict[str, Any]) -> str:
+    """指定班級 → 比各科；指定年級與科目 → 比各班；只指定年級 → 比各科；其他 → 比各年級。"""
+    if filters.get("class") is not None:
+        return "subject"
+    if filters.get("grade") is not None:
+        return "class" if filters.get("subject") is not None else "subject"
+    return "grade"
+
+
+def _missing_by_finding(ctx: Ctx, filters: dict[str, Any]) -> Finding | None:
+    """缺考（分數空白）人次與應考人次。"""
+    by = _by_for(filters)
+    base = _filter({"semester": ctx.cur, **filters})
+    q = f"{base}.groupby({by!r}).score.agg(missing=lambda s: s.isna().sum(), total='size')"
+    raw, ev = _query(q, ctx.trace)
+    if raw.empty:
+        return None
+    scope = _scope(filters)
+    listing = "、".join(f"{_label(by, k)} {int(r['missing'])}/{int(r['total'])}" for k, r in raw.iterrows())
+    total = int(raw["missing"].sum())
+    fact = f"{ctx.cur} 學期{scope}缺考（分數空白）人次／應考人次：{listing}；合計缺考 {total} 人次。"
+    if total == 0:
+        claim = f"{ctx.cur} 學期{scope}沒有缺考紀錄"
+    else:
+        k = raw["missing"].idxmax()
+        claim = f"{ctx.cur} 學期{scope}{_label(by, k)}缺考人次最多（{int(raw.loc[k, 'missing'])} 人次），建議確認缺考原因與補考安排"
+    return Finding(fact, claim, [ev])
+
+
+def _pass_finding(ctx: Ctx, filters: dict[str, Any]) -> Finding | None:
+    """及格率：分數 60 分以上的比例（缺考不計入）。"""
+    by = _by_for(filters)
+    base = _filter({"semester": ctx.cur, **filters})
+    q = (f"{base}.dropna(subset=['score']).groupby({by!r}).score"
+         f".agg(pass_rate=lambda s: ((s >= {PASS_SCORE}).mean() * 100).round(2), "
+         f"fail=lambda s: (s < {PASS_SCORE}).sum(), n='size')")  # eval 不提供 int、round 等內建函式
+    raw, ev = _query(q, ctx.trace)
+    if raw.empty:
+        return None
+    scope = _scope(filters)
+    listing = "、".join(f"{_label(by, k)} {r['pass_rate']:.2f}%（不及格 {int(r['fail'])}/{int(r['n'])}）" for k, r in raw.iterrows())
+    # 整體的及格率也算出來：只給分組的值時，模型會自己湊一個整體數字（系統檢查時寫出不存在的 60.00%）
+    total, ev2 = _query(f"{base}.dropna(subset=['score']).score.ge({PASS_SCORE}).mean().round(4)", ctx.trace)
+    whole = f"{scope or '全校'}整體及格率 {float(total) * 100:.2f}%"
+    fact = f"{ctx.cur} 學期{scope}及格率（{PASS_SCORE} 分以上，缺考不計入）：{listing}；{whole}。"
+    k = raw["pass_rate"].idxmin()
+    claim = (f"{ctx.cur} 學期{scope}{_label(by, k)}的及格率最低（{raw.loc[k, 'pass_rate']:.2f}%，"
+             f"不及格 {int(raw.loc[k, 'fail'])} 人次）；{whole}")
+    ctx.notes.append(f"成績資料沒有及格標準，這裡以 {PASS_SCORE} 分計（學習評量辦法第 10 條：未滿六十分為丁等）。")
+    return Finding(fact, claim, [ev, ev2])
+
+
+def _improve_finding(ctx: Ctx, index: list[str], filters: dict[str, Any]) -> Finding | None:
+    """依 index 分組比較兩學期，找出進步最多的一組。"""
+    table, ev = _change(ctx, index, filters)
+    if table.empty:
+        return None
+    scope = _scope(filters)
+    dim = "×".join(DIM_NAME[d] for d in index)
+    k = table["change"].idxmax()
+    r = table.loc[k]
+    a, b, c = r[ctx.prev], r[ctx.cur], r["change"]
+    name = _full_label(index, k, filters)
+    if len(table) <= 8:
+        detail = f"各{dim}變化：" + "、".join(f"{_row_label(index, i)} {x['change']:+.2f}" for i, x in table.iterrows()) + "。"
+    else:
+        detail = f"共比較 {len(table)} 組{dim}。"
+    head = f"{scope}：" if scope else ""
+    if c > 0:
+        fact = f"{head}{ctx.cur} 學期與 {ctx.prev} 學期相比，{detail}進步最多的是 {_row_label(index, k)}：{_fmt(a)} → {_fmt(b)}（{c:+.2f} 分）。"
+        claim = f"{name}在 {ctx.cur} 學期平均較 {ctx.prev} 學期進步 {c:.2f} 分（{_fmt(a)} → {_fmt(b)}），是{scope}各{dim}中進步最多的"
+        claim += f"，但幅度小於 {SMALL_CHANGE:g} 分，差異不大" if c < SMALL_CHANGE else "，可了解其做法供參考"
+    else:
+        fact = f"{head}{ctx.cur} 學期與 {ctx.prev} 學期相比，{detail}沒有任何一組進步；變化最小的是 {_row_label(index, k)}（{c:+.2f} 分）。"
+        claim = f"{scope}各{dim}在 {ctx.cur} 學期平均都沒有高於 {ctx.prev} 學期，退步最少的是{name}（{c:+.2f} 分）"
+    return Finding(fact, claim, [ev])
+
+
 def _missing_finding(ctx: Ctx) -> Finding | None:
     q = f"{_filter({'semester': ctx.cur})}.assign(missing=lambda t: t.score.isna()).groupby('grade').missing.sum()"
     raw, ev = _query(q, ctx.trace)
@@ -533,6 +645,29 @@ def _plan(intent: Intent, ctx: Ctx) -> list[Finding]:
     g, s, k = intent.grade, intent.subject, intent.klass
     has_prev = ctx.prev is not None
     trend = intent.trend or intent.want_class or not intent.listing
+    filters = {"grade": g, "subject": s, "class": k}
+
+    if intent.missing or intent.passing:
+        found = [_missing_by_finding(ctx, filters) if intent.missing else None,
+                 _pass_finding(ctx, filters) if intent.passing else None]
+        return [f for f in found if f]
+
+    if intent.improve and has_prev and k is None:
+        if intent.want_class:
+            if not _same_school_year(ctx.prev, ctx.cur):
+                ctx.notes.append(f"{ctx.prev} 與 {ctx.cur} 跨學年，班級代號不同，未比較各班進步。")
+                return []
+            index = ["class"]
+        elif SUBJECT_ASK_RE.search(intent.raw):
+            index = ["subject"]
+        elif GRADE_ASK_RE.search(intent.raw):
+            index = ["grade"]
+        elif g is not None and s is not None:
+            index = ["class"]
+        else:
+            index = ["subject"] if g is not None else (["grade"] if s is not None else ["grade", "subject"])
+        f = _improve_finding(ctx, index, {"grade": g, "subject": s})
+        return [f] if f else []
 
     if intent.overview and g is None and s is None and k is None:
         return _overview(ctx)
