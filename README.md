@@ -8,7 +8,7 @@
 
 | 用途 | 模型 | 執行位置 | 設定 |
 | --- | --- | --- | --- |
-| 生成回覆 | `gemma2:2b`（Google） | 地端 Ollama（`route` 固定為 `local`） | `LOCAL_MODEL`；與 gemma3:1b 的比較見 `docs/model-switch.md` |
+| 生成回覆 | `gemma2:2b`（Google） | 地端 Ollama（`route` 固定為 `local`） | `LOCAL_MODEL`；與 gemma3:1b、llama3.2:3b（比較大，但法規簡答比較差）的比較見 `docs/model-switch.md` |
 | 檢索嵌入 | `embeddinggemma`（Google） | 地端 Ollama | `EMBED_MODEL`；問句與段落加上模型建議的前綴（`EMBED_PROMPTS`） |
 | 閒聊回覆 | `gemma3:1b`（Google） | 地端 Ollama | `CHAT_MODEL`；問題分流判定為閒聊時使用，不查資料 |
 
