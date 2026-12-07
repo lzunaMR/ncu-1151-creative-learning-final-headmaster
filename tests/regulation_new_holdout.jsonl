@@ -1,0 +1,9 @@
+{"id": "regnew-holdout-01", "label": "regulation", "question": "學校可以把學生的成績公布在公布欄嗎？", "articles": ["R-PDPA-15", "R-PDPA-16"]}
+{"id": "regnew-holdout-02", "label": "regulation", "question": "學校拿學生的資料做原本蒐集目的以外的用途，什麼情況下可以？", "articles": ["R-PDPA-16"]}
+{"id": "regnew-holdout-03", "label": "regulation", "question": "家長發現學校留的孩子資料有錯，可以要求更正嗎？", "articles": ["R-PDPA-11"]}
+{"id": "regnew-holdout-04", "label": "regulation", "question": "當事人說的同意，法律上指的是什麼？", "articles": ["R-PDPA-7"]}
+{"id": "regnew-holdout-05", "label": "regulation", "question": "學生不應該遭受什麼樣的對待，教育法規是怎麼保障的？", "articles": ["R-EDUB-8"]}
+{"id": "regnew-holdout-06", "label": "regulation", "question": "教育的目的是什麼？", "articles": ["R-EDUB-2"]}
+{"id": "regnew-holdout-07", "label": "regulation", "question": "校長如果不適任，由誰處理？", "articles": ["R-NATED-17"]}
+{"id": "regnew-holdout-08", "label": "regulation", "question": "學校的校長是怎麼選出來的？", "articles": ["R-NATED-13"]}
+{"id": "regnew-holdout-09", "label": "not_in_data", "question": "學校游泳池的水質標準是什麼？"}
