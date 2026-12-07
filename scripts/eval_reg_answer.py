@@ -42,11 +42,12 @@ def correct(text: str, key: dict) -> bool:
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--holdout", action="store_true")
+    ap.add_argument("--final", action="store_true", help="全新的保留集 tests/regulation_final_holdout.jsonl（12/8 寫的，數字、天數、班級數題）")
     args = ap.parse_args()
     for stream in (sys.stdout, sys.stderr):
         stream.reconfigure(encoding="utf-8")
     keys = json.load(open(ROOT / "tests" / "regulation_answer_keys.json", encoding="utf-8"))
-    name = "regulation_holdout.jsonl" if args.holdout else "regulation_eval.jsonl"
+    name = "regulation_final_holdout.jsonl" if args.final else ("regulation_holdout.jsonl" if args.holdout else "regulation_eval.jsonl")
     cases = [json.loads(l) for l in open(ROOT / "tests" / name, encoding="utf-8") if l.strip()]
     cases = [c for c in cases if c["label"] == "regulation"]
     ok = parsed = flagged = 0
@@ -58,7 +59,7 @@ def main() -> int:
             print(f"FORMAT  {c['id']}  {c['question']}\n        （模型輸出格式不對，系統只顯示原文）")
             continue
         parsed += 1
-        hit = correct(view.answer, keys[c["id"]])
+        hit = correct(view.answer, {"any": c["answer_any"]} if args.final else keys[c["id"]])
         ok += hit
         flagged += bool(view.bad_numbers)
         print(f"{'OK   ' if hit else 'WRONG'}  {c['id']}  {c['question']}\n        簡答：{view.answer}"
