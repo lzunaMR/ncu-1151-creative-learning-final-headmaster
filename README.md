@@ -190,7 +190,8 @@ Demo 時也可以在介面上現場重跑：每段查詢下方有「▶ 重跑�
 1. **Docker 封裝**：`docker compose up` 後 10 分鐘內可用。驗收機已預先安裝 Ollama 與各組指定的模型，不計入時間。
 2. **地端模型路由**：程式中至少一條處理路徑使用 Ollama 地端模型，其餘可使用雲端 API。
    - Ollama 安裝於主機，不放入 Docker。
-   - 模型限 3B 以下（預設 `qwen2.5:3b`），使用的模型需註明於各組 README。
+   - 模型限 3B 以下，使用的模型需註明於各組 README（本組：`gemma2:2b`、`gemma3:1b`、`embeddinggemma`，見上方「使用的模型」）。
+   - 不使用中國開發的模型（例如 Qwen、DeepSeek、bge-m3），雲端 API 亦同。
    - 開發時可全部使用雲端 API，但需保留地端路徑；地端路徑於驗收機上檢查。
 3. **API key**：置於 `.env`，不得 commit。repo 中僅放 `.env.example`。key 若曾 push 至 GitHub，需立即至服務商撤銷。
 4. **資料**：使用 `data/` 與 `tests/` 中助教提供的資料。
@@ -250,7 +251,8 @@ cd ui  && pip install -r requirements.txt && streamlit run app.py
 │   ├── <role>.jsonl        # 各角色公開測試題
 │   └── my_tests.jsonl      # 自訂測試案例
 ├── docs/
-│   └── midterm-report.md   # 期中報告範本
+│   ├── midterm-report.md   # 期中報告
+│   └── final-report-template.docx  # 期末書面報告範本
 ├── api/
 │   ├── requirements.txt
 │   └── app/
