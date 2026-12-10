@@ -118,7 +118,10 @@ python scripts/check_system.py
 **還沒做、需要組員處理的**：
 1. **各自用自己的帳號 commit**：規格寫「commit 紀錄顯示未參與者，另行調整」。目前 main 上 lzunaMR 96 個、yujieeeeeee 8 個、junyi8891-svg 1 個。
 2. **學號**：`docs/midterm-report.md` 開頭有三人的學號。期中範本要求填，但 repo 是公開的，要不要拿掉請大家決定。
-3. **簡報 PDF**：上傳 kantmachine 的期末作業繳交區（12/12 23:59 前）。
+3. **簡報 PDF 與書面報告 PDF**：都上傳 kantmachine 的期末作業繳交區（12/12 23:59 前）。
+   - **書面報告**是助教 11/30 下午才加的規格（佔 5 分；簡報同時從 30 分改成 25 分），12/7 才同步進 `spec/final.md`。
+   - 內容：Demo 題目分析，用 `docs/final-report-template.docx`，約 2～3 頁。從 Demo 情境挑 5 題問系統（最多 8 題），前 3 題依序為**正常使用、觸發護欄、失敗或有限制**；每題寫問題、系統回答原文、是否正確，答錯時寫正確答案與錯在哪裡。
+   - 評分：題目涵蓋三種情境 1、判斷是否正確與正確答案 2、錯誤原因 2。第 3 節「目前會固定答錯」的題目可以當失敗或有限制的那一題。
 4. **`final` tag**：要等上面 1、2 做完、main 不再改動之後再打。打了之後如果又有新的 commit，tag 要移到新的 commit，因為以 tag 指向的 commit 驗收：
    ```bash
    git tag final
