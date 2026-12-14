@@ -2,26 +2,144 @@
 
 import json
 import os
+import tempfile
 import uuid
+from datetime import datetime, timedelta, timezone
 
 import httpx
 import streamlit as st
 
 API_URL = os.environ.get("API_URL", "http://localhost:8000")
+# 歷史對話存放的檔案：放在 UI 容器的暫存資料夾，不在 repo 裡；重新整理網頁還在，容器重建後清空。
+# 設成空字串就不寫檔（只留在這個瀏覽器分頁的記憶體）。
+HISTORY_FILE = os.environ.get(
+    "CHAT_HISTORY_FILE", os.path.join(tempfile.gettempdir(), "headmaster-chat-history.json")
+).strip()
+TW = timezone(timedelta(hours=8))  # 顯示用的時間（台灣時間），容器內可能沒有時區資料庫
+
+
+def load_history() -> dict:
+    """讀取所有歷史對話：{session_id: {title, messages, updated, ts}}。讀不到就當作沒有。"""
+    if not HISTORY_FILE:
+        return {}
+    try:
+        with open(HISTORY_FILE, encoding="utf-8") as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def write_history(update: dict, remove: str | None = None) -> None:
+    """把一段對話寫進檔案。先讀檔再合併，另一個分頁存的對話不會被蓋掉；寫入失敗時只留在記憶體，不擋使用。"""
+    if not HISTORY_FILE:
+        return
+    data = load_history()
+    data.update(update)
+    if remove:
+        data.pop(remove, None)
+    try:
+        tmp = HISTORY_FILE + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False)
+        os.replace(tmp, HISTORY_FILE)
+    except OSError:
+        pass
+
+
+def new_conversation() -> None:
+    """開一段新對話：新的 session_id，後端不會沿用上一段對話提到的年級、科目。"""
+    st.session_state.session_id = str(uuid.uuid4())
+    st.session_state.messages = []
+    st.session_state.reruns = {}
+    st.session_state.pending = None
+    st.session_state.confirm_delete = False
+
+
+def open_conversation(cid: str) -> None:
+    """切回一段歷史對話：沿用原本的 session_id，API 沒重啟的話，追問仍記得那段對話的前文。"""
+    conv = st.session_state.convs.get(cid)
+    if not conv:
+        return
+    st.session_state.session_id = cid
+    st.session_state.messages = list(conv.get("messages") or [])
+    st.session_state.reruns = {}
+    st.session_state.pending = None
+    st.session_state.confirm_delete = False
+
+
+def remember_current() -> None:
+    """把目前這段對話存進歷史；還沒有任何訊息的新對話不存。"""
+    msgs = st.session_state.messages
+    if not msgs:
+        return
+    first = next((m["content"] for m in msgs if m["role"] == "user"), "新對話")
+    now = datetime.now(TW)
+    conv = {
+        "title": first if len(first) <= 22 else first[:22] + "…",
+        "messages": msgs,
+        "updated": now.strftime("%m/%d %H:%M"),
+        "ts": now.isoformat(),
+    }
+    st.session_state.convs[st.session_state.session_id] = conv
+    write_history({st.session_state.session_id: conv})
+
+
+def delete_conversation(cid: str) -> None:
+    st.session_state.convs.pop(cid, None)
+    write_history({}, remove=cid)
+
 
 st.set_page_config(page_title="校長 AI 決策助手", layout="wide")
 st.title("校長 AI 決策助手")
 
+if "convs" not in st.session_state:
+    st.session_state.convs = load_history()
 if "session_id" not in st.session_state:
-    st.session_state.session_id = str(uuid.uuid4())
-    st.session_state.messages = []
-    st.session_state.pending = None
+    new_conversation()  # 打開網頁時從新對話開始，過去的對話在側邊欄
 if "answering" not in st.session_state:
     # 正在回答的問題。回答期間停用輸入框與範例按鈕：Streamlit 收到新輸入會重跑整頁，正在等的回答會被丟掉
     st.session_state.answering = None
 if "reruns" not in st.session_state:
     st.session_state.reruns = {}  # 「重跑這段查詢」的結果：key = 回答編號-建議編號-第幾段查詢
 busy = st.session_state.answering is not None
+
+# 側邊欄：新對話與歷史對話。回答期間停用，避免切換時把正在等的回答存到別段對話
+with st.sidebar:
+    if st.button("＋ 新對話", key="new-conv", type="primary", use_container_width=True, disabled=busy):
+        new_conversation()
+        st.rerun()
+    st.caption("新對話不會沿用上一段對話提到的年級、科目。想問全校的問題時，建議先開新對話。")
+    st.subheader("歷史對話")
+    convs = sorted(st.session_state.convs.items(), key=lambda kv: kv[1].get("ts", ""), reverse=True)
+    if not convs:
+        st.caption("還沒有對話紀錄。")
+    for cid, conv in convs:
+        current = cid == st.session_state.session_id
+        n = sum(1 for m in conv.get("messages") or [] if m.get("role") == "user")
+        label = f"{'▶ ' if current else ''}{conv.get('title', '新對話')}"
+        if st.button(label, key=f"conv-{cid}", use_container_width=True, disabled=busy or current,
+                     help=f"{conv.get('updated', '')}，{n} 個問題"):
+            open_conversation(cid)
+            st.rerun()
+    if st.session_state.session_id in st.session_state.convs:
+        st.divider()
+        if not st.session_state.get("confirm_delete"):
+            if st.button("刪除目前這段對話", key="del-conv", use_container_width=True, disabled=busy):
+                st.session_state.confirm_delete = True
+                st.rerun()
+        else:
+            st.warning("確定要刪除目前這段對話？刪除後無法復原。")
+            c1, c2 = st.columns(2)
+            if c1.button("確定刪除", key="del-yes", use_container_width=True):
+                delete_conversation(st.session_state.session_id)
+                new_conversation()
+                st.rerun()
+            if c2.button("取消", key="del-no", use_container_width=True):
+                st.session_state.confirm_delete = False
+                st.rerun()
+    st.caption("歷史對話存在這台電腦上執行的介面容器裡，重新整理網頁還在，容器重建後會清空。"
+               "API 重啟後，舊對話仍看得到，但追問不會記得前文。")
 
 INTRO = """你好，我是**校長 AI 決策助手**，可以協助你：
 
@@ -206,6 +324,7 @@ if prompt and not busy:
     # 先記下問題並重跑一次，讓輸入框在回答期間顯示為停用
     st.session_state.messages.append({"role": "user", "content": prompt})
     st.session_state.answering = prompt
+    remember_current()  # 先存問題，回答失敗或中斷時，歷史裡仍看得到問了什麼
     st.rerun()
 
 if busy:
@@ -225,4 +344,5 @@ if busy:
             except httpx.HTTPError as e:
                 st.session_state.messages.append({"role": "assistant", "content": f"呼叫 API 失敗：{e}"})
     st.session_state.answering = None
+    remember_current()
     st.rerun()
